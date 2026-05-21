@@ -1,7 +1,6 @@
 spring:
   application:
     name: spring-boot-ai-mongo-mcp-server
-
   main:
     banner-mode: off
     web-application-type: servlet
@@ -34,6 +33,9 @@ spring:
       server:
         name: mongo-mcp-server
         version: 0.0.1
+  web:
+    resources:
+      static-locations: classpath:/static/,classpath:/views/,file:///D:/temp/hls/
 
 # ?????
 server:

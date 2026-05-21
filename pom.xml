@@ -23,12 +23,34 @@
 		<spring-ai.version>1.0.0</spring-ai.version>
 	</properties>
 
+	<repositories>
+		<repository>
+			<id>hikvision</id>
+			<url>https://oss.sonatype.org/content/repositories/snapshots/</url>
+		</repository>
+	</repositories>
+
 	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-websocket</artifactId>
+		</dependency>
+<!--		<dependency>-->
+<!--			<groupId>com.hikvision</groupId>-->
+<!--			<artifactId>hcnetsdk-jna</artifactId>-->
+<!--			<version>1.0</version>-->
+<!--		</dependency>-->
 
 		<!-- Spring Boot Web (required for webmvc) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>net.java.dev.jna</groupId>
+			<artifactId>jna</artifactId>
+			<version>5.13.0</version>
 		</dependency>
 
 		<!-- Spring AI MCP Server (WebMVC variant) -->

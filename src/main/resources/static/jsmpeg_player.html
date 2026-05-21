@@ -1,0 +1,2079 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>JSMpeg直接播放SDK视频</title>
+    <!-- 禁用favicon请求 -->
+    <link rel="icon" href="data:,">
+    <!-- 修改jsmpeg.min.js引用路径 -->
+    <script src="./jsmpeg.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .video-container {
+            margin: 20px 0;
+            text-align: center;
+        }
+        canvas {
+            max-width: 100%;
+            border: 1px solid #ddd;
+            background-color: #000;
+        }
+        .controls {
+            margin: 20px 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .control-group {
+            background-color: #f9f9f9;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+            flex: 1;
+            min-width: 300px;
+        }
+        .control-group h3 {
+            margin-top: 0;
+            color: #444;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 10px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        button.stop {
+            background-color: #f44336;
+        }
+        button.stop:hover {
+            background-color: #d32f2f;
+        }
+        select, input {
+            padding: 8px;
+            margin: 5px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 10px;
+            background-color: #e8f5e9;
+            border-radius: 4px;
+            border-left: 4px solid #4CAF50;
+        }
+        .multi-view {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-gap: 10px;
+            margin-top: 20px;
+        }
+        .video-item {
+            position: relative;
+        }
+        .video-item canvas {
+            width: 100%;
+            height: 250px;
+        }
+        .video-item .caption {
+            position: absolute;
+            bottom: 5px;
+            left: 5px;
+            background-color: rgba(0,0,0,0.6);
+            color: white;
+            padding: 3px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        .debug-info {
+            background-color: #f8f9fa;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-top: 20px;
+            font-family: monospace;
+            max-height: 200px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>JSMpeg直接播放SDK视频</h1>
+        
+        <div class="status" id="status">
+            状态: 未初始化
+        </div>
+        
+        <div class="status" id="streamStatus">
+            视频流状态: 等待连接
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <h3>SDK控制</h3>
+                <button onclick="initSDK()">初始化SDK</button>
+                <button onclick="loginDevice()">登录设备</button>
+                <button onclick="logoutDevice()">注销设备</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>实时预览</h3>
+                <div>
+                    <label>通道号:</label>
+                    <select id="channelSelect">
+                        <option value="1">IP通道1</option>
+                        <option value="2">IP通道2</option>
+                        <option value="3">IP通道3</option>
+                        <option value="4">IP通道4</option>
+                        <option value="33">IP通道33</option>
+                    </select>
+                    
+                    <label>
+                        <input type="checkbox" id="isIPChannel" checked> 使用IP通道
+                    </label>
+                    
+                    <label>码流类型:</label>
+                    <select id="streamTypeSelect">
+                        <option value="0">主码流</option>
+                        <option value="1">子码流</option>
+                    </select>
+                </div>
+                <button onclick="startJSMpegPreview()">开始JSMpeg预览</button>
+                <button onclick="stopJSMpegPreview()" class="stop">停止预览</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>录像回放</h3>
+                <div>
+                    <label>开始时间:</label>
+                    <input type="datetime-local" id="startTime" value="2025-01-01T00:00">
+                    
+                    <label>结束时间:</label>
+                    <input type="datetime-local" id="endTime">
+                </div>
+                <div>
+                    <label>通道号:</label>
+                    <select id="playbackChannelSelect">
+                        <option value="1">IP通道1</option>
+                        <option value="2">IP通道2</option>
+                        <option value="3">IP通道3</option>
+                        <option value="4">IP通道4</option>
+                    </select>
+                    
+                    <label>
+                        <input type="checkbox" id="playbackIsIPChannel" checked> 使用IP通道
+                    </label>
+                </div>
+                <button onclick="searchRecordFiles()">查找录像文件</button>
+                <button onclick="startPlayback()" id="startPlaybackBtn" disabled>开始回放</button>
+                <button onclick="stopPlayback()" id="stopPlaybackBtn" class="stop" disabled>停止回放</button>
+            </div>
+        </div>
+        
+        <div class="video-container">
+            <canvas id="videoCanvas" width="800" height="450"></canvas>
+            <video id="nativeVideo" style="display:none; max-width:100%; height:450px;" autoplay muted></video>
+        </div>
+        
+        <div class="debug-info" id="debugInfo">
+            调试信息会显示在这里
+        </div>
+        
+        <div class="control-group">
+            <h3>录像文件列表</h3>
+            <div id="fileList" style="max-height: 200px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin: 10px 0;">
+                未查询到录像文件
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <h3>多画面预览</h3>
+            <button onclick="setupMultiView()">启动多画面</button>
+            <button onclick="stopMultiView()" class="stop">停止多画面</button>
+        </div>
+        
+        <div class="multi-view" id="multiView">
+            <!-- 多画面容器 -->
+        </div>
+    </div>
+    
+    <script>
+        // 识别数据格式的函数
+        function identifyDataFormat(data) {
+            // 检查MPEG-TS格式 (以0x47开头)
+            if (data[0] === 0x47 && data.length >= 188) {
+                return "MPEG-TS";
+            }
+            
+            // 检查FLV格式 (以"FLV"开头)
+            if (data[0] === 0x46 && data[1] === 0x4C && data[2] === 0x56) {
+                return "FLV";
+            }
+            
+            // 检查IMKH格式 (根据您提供的前16字节)
+            if (data[0] === 0x49 && data[1] === 0x4D && data[2] === 0x4B && data[3] === 0x48) {
+                return "IMKH (可能是海康威视私有格式)";
+            }
+            
+            // 检查H264格式 (以0x00 0x00 0x00 0x01或0x00 0x00 0x01开头的NAL单元)
+            if ((data[0] === 0x00 && data[1] === 0x00 && data[2] === 0x00 && data[3] === 0x01) ||
+                (data[0] === 0x00 && data[1] === 0x00 && data[2] === 0x01)) {
+                return "H.264 NAL Units";
+            }
+            
+            return "未知格式";
+        }
+        
+        // 处理IMKH私有格式
+        function processIMKHData(data, player) {
+            // 服务器已经将IMKH转换为MPEG-TS，这个函数不再需要复杂处理
+            updateDebugInfo("检测到IMKH格式，服务器已转换为MPEG-TS格式");
+            return false; // 返回false，让JSMpeg处理
+        }
+        
+        // 从IMKH格式提取H.264数据
+        function extractH264FromIMKH(data) {
+            try {
+                // 检查数据完整性
+                if (!data || data.length < 32) {
+                    updateDebugInfo("数据太短，无法提取H.264");
+                    return;
+                }
+                
+                // 检查数据类型 (8-11字节)
+                // 根据您的输出 "02 00 00 01"，这可能是视频帧
+                const isVideoFrame = data[8] === 2 && data[9] === 0 && data[10] === 0 && data[11] === 1;
+                
+                if (isVideoFrame) {
+                    // 寻找H.264的NAL起始码 (0x00 0x00 0x00 0x01 或 0x00 0x00 0x01)
+                    let offset = 32; // 从32字节开始搜索
+                    let found = false;
+                    
+                    for (let i = offset; i < data.length - 4; i++) {
+                        if ((data[i] === 0 && data[i+1] === 0 && data[i+2] === 0 && data[i+3] === 1) ||
+                            (data[i] === 0 && data[i+1] === 0 && data[i+2] === 1)) {
+                            
+                            offset = i;
+                            found = true;
+                            updateDebugInfo(`在偏移量 ${offset} 处找到H.264 NAL起始码`);
+                            break;
+                        }
+                    }
+                    
+                    if (found) {
+                        // 提取H.264数据
+                        const h264Data = data.slice(offset);
+                        
+                        // 记录H.264数据前几个字节
+                        let hexString = '';
+                        for (let i = 0; i < Math.min(32, h264Data.length); i++) {
+                            hexString += h264Data[i].toString(16).padStart(2, '0') + ' ';
+                            if ((i + 1) % 16 === 0) hexString += '\n';
+                        }
+                        updateDebugInfo(`提取的H.264数据前32字节:\n${hexString}`);
+                        
+                        // 存储提取的H.264数据
+                        if (window.h264Buffer) {
+                            window.h264Buffer.push(h264Data);
+                            
+                            // 如果提取过程已经启动，尝试处理H.264数据
+                            if (window.extractionStarted) {
+                                processH264Data();
+                            }
+                        }
+                    } else {
+                        updateDebugInfo("未找到H.264 NAL起始码");
+                    }
+                } else {
+                    updateDebugInfo(`非视频帧数据，类型: ${data[8]}.${data[9]}.${data[10]}.${data[11]}`);
+                }
+            } catch (e) {
+                updateDebugInfo(`提取H.264数据异常: ${e.message}`);
+            }
+        }
+        
+        // 处理提取的H.264数据
+        function processH264Data() {
+            if (!window.h264Buffer || window.h264Buffer.length === 0 || !window.videoSourceBuffer) {
+                return;
+            }
+            
+            try {
+                // 合并所有H.264数据，构建MP4片段
+                if (!window.videoSourceBuffer.updating) {
+                    // 从缓冲区获取一个H.264数据块
+                    const h264Data = window.h264Buffer.shift();
+                    
+                    // 如果我们有SPS和PPS，则需要构建MP4的初始化段
+                    // 这里简化处理，直接尝试添加H.264数据
+                    try {
+                        updateDebugInfo(`尝试添加 ${h264Data.length} 字节的H.264数据到SourceBuffer`);
+                        window.videoSourceBuffer.appendBuffer(h264Data);
+                        
+                        // 监听updateend事件，继续处理剩余数据
+                        window.videoSourceBuffer.addEventListener('updateend', function onUpdateEnd() {
+                            window.videoSourceBuffer.removeEventListener('updateend', onUpdateEnd);
+                            processH264Data(); // 处理下一块数据
+                        });
+                    } catch (e) {
+                        updateDebugInfo(`添加H.264数据到SourceBuffer失败: ${e.message}`);
+                        
+                        // 如果失败，可能是格式问题，尝试使用mp4box.js或其他库处理
+                        updateDebugInfo("常规MSE处理失败，需要更复杂的处理...");
+                    }
+                }
+            } catch (e) {
+                updateDebugInfo(`处理H.264数据异常: ${e.message}`);
+            }
+        }
+        
+        // 全局变量
+        let videoCanvas = document.getElementById('videoCanvas');
+        let nativeVideo = document.getElementById('nativeVideo');
+        let statusElem = document.getElementById('status');
+        let debugInfoElem = document.getElementById('debugInfo');
+        let currentChannel = 1;
+        let currentIsIPChannel = true;
+        let currentStreamType = 0;
+        let activePreview = false;
+        let multiViewActive = false;
+        let multiViewChannels = [];
+        let jsmpegPlayer = null;
+        let websocket = null;
+        let isFirstData = true;
+        let receivedBytes = 0;
+        let receivedFrames = 0;
+        let lastStatsUpdate = Date.now();
+        
+        // 更新状态显示
+        function updateStatus(message, isError = false) {
+            statusElem.textContent = '状态: ' + message;
+            statusElem.style.backgroundColor = isError ? '#ffebee' : '#e8f5e9';
+            statusElem.style.borderLeftColor = isError ? '#f44336' : '#4CAF50';
+        }
+        
+        // 更新调试信息
+        function updateDebugInfo(message) {
+            const now = new Date().toLocaleTimeString();
+            debugInfoElem.innerHTML += `[${now}] ${message}\n`;
+            // 保持滚动到底部
+            debugInfoElem.scrollTop = debugInfoElem.scrollHeight;
+            // 限制行数
+            const maxLines = 50;
+            const lines = debugInfoElem.innerHTML.split('\n');
+            if (lines.length > maxLines) {
+                debugInfoElem.innerHTML = lines.slice(lines.length - maxLines).join('\n');
+            }
+        }
+        
+        // 初始化SDK
+        async function initSDK() {
+            try {
+                updateStatus('正在初始化SDK...');
+                const response = await fetch('localhost:9999/sdk/init');
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('SDK初始化成功');
+                } else {
+                    updateStatus('SDK初始化失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('SDK初始化异常: ' + error, true);
+            }
+        }
+        
+        // 登录设备
+        async function loginDevice() {
+            try {
+                updateStatus('正在登录设备...');
+                const response = await fetch('localhost:9999/sdk/login');
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('登录设备成功，用户ID: ' + data.userId);
+                } else {
+                    updateStatus('登录设备失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('登录设备异常: ' + error, true);
+            }
+        }
+        
+        // 注销设备
+        async function logoutDevice() {
+            try {
+                updateStatus('正在注销设备...');
+                const response = await fetch('localhost:9999/sdk/logout');
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('注销设备成功');
+                } else {
+                    updateStatus('注销设备失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('注销设备异常: ' + error, true);
+            }
+        }
+        
+        // 开始JSMpeg预览
+        async function startJSMpegPreview() {
+            try {
+                // 停止已有预览
+                if (activePreview) {
+                    await stopJSMpegPreview();
+                }
+                
+                // 获取参数
+                currentChannel = document.getElementById('channelSelect').value;
+                currentStreamType = document.getElementById('streamTypeSelect').value;
+                currentIsIPChannel = document.getElementById('isIPChannel').checked;
+                
+                updateStatus('正在开始JSMpeg预览...');
+                
+                // 调用后端开始预览
+                const response = await fetch(`localhost:9999/ws-stream/start?channel=${currentChannel}&streamType=${currentStreamType}&isIPChannel=${currentIsIPChannel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('JSMpeg预览已启动，预览句柄: ' + data.previewHandle);
+                    activePreview = true;
+                    
+                    // 重置计数器
+                    isFirstData = true;
+                    receivedBytes = 0;
+                    receivedFrames = 0;
+                    lastStatsUpdate = Date.now();
+                    
+                    // 创建WebSocket连接
+                    setupDirectWebSocket(videoCanvas, currentChannel);
+                } else {
+                    updateStatus('开始JSMpeg预览失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('开始JSMpeg预览异常: ' + error, true);
+            }
+        }
+        
+        // 停止JSMpeg预览
+        async function stopJSMpegPreview() {
+            try {
+                updateStatus('正在停止JSMpeg预览...');
+                
+                // 销毁JSMpeg播放器
+                if (jsmpegPlayer) {
+                    // JSMpeg会自动关闭内部的WebSocket连接
+                    jsmpegPlayer.destroy();
+                    jsmpegPlayer = null;
+                    updateDebugInfo('JSMpeg播放器已销毁');
+                }
+                
+                // 调用后端停止预览
+                const response = await fetch(`http://localhost:9999/ws-stream/stop?channel=${currentChannel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('JSMpeg预览已停止');
+                    activePreview = false;
+                    document.getElementById('streamStatus').textContent = '视频流状态: 已停止';
+                    document.getElementById('streamStatus').style.backgroundColor = '#fff3cd';
+                } else {
+                    updateStatus('停止JSMpeg预览失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('停止JSMpeg预览异常: ' + error, true);
+            }
+        }
+        
+        // 初始化JSMpeg播放器
+        function setupJSMpegPlayer(canvas, isMPEGTS) {
+            try {
+                // 先清理可能存在的播放器实例
+                if (jsmpegPlayer) {
+                    jsmpegPlayer.destroy();
+                    jsmpegPlayer = null;
+                }
+                
+                updateDebugInfo('开始创建JSMpeg播放器...');
+                
+                if (isMPEGTS) {
+                    // 获取当前通道号
+                    const channelForWs = currentChannel || 1;
+                    // 构建实际的WebSocket URL
+                    const wsUrl = `ws://localhost:9999/ws/video/${channelForWs}`;
+                    updateDebugInfo(`使用WebSocket URL: ${wsUrl}`);
+                    
+                    // 创建自定义WebSocket类，用于处理数据
+                    class CustomWebSocket {
+                        constructor(url, protocols) {
+                            this.url = url;
+                            this.protocols = protocols;
+                            this.readyState = 0; // CONNECTING
+                            this.bufferedAmount = 0;
+                            this.onopen = null;
+                            this.onclose = null;
+                            this.onmessage = null;
+                            this.onerror = null;
+                            this.binaryType = 'arraybuffer';
+                            
+                            // 新增：用于处理分片的MPEG-TS数据
+                            this.fragmentBuffer = null;
+                            this.isReceivingFragments = false;
+                            this.lastFragmentTime = 0;
+                            this.fragmentTimeout = 1000; // 1秒超时
+                            
+                            this._init();
+                        }
+                        
+                        _init() {
+                            try {
+                                updateDebugInfo(`CustomWebSocket: 连接到 ${this.url}`);
+                                this._ws = new WebSocket(this.url, this.protocols);
+                                this._ws.binaryType = 'arraybuffer';
+                                
+                                this._ws.onopen = (event) => {
+                                    this.readyState = 1; // OPEN
+                                    updateDebugInfo('CustomWebSocket: 连接已打开');
+                                    if (this.onopen) this.onopen(event);
+                                };
+                                
+                                this._ws.onclose = (event) => {
+                                    this.readyState = 3; // CLOSED
+                                    updateDebugInfo(`CustomWebSocket: 连接已关闭 (${event.code})`);
+                                    if (this.onclose) this.onclose(event);
+                                };
+                                
+                                this._ws.onerror = (event) => {
+                                    updateDebugInfo(`CustomWebSocket: 连接错误`);
+                                    if (this.onerror) this.onerror(event);
+                                };
+                                
+                                this._ws.onmessage = (event) => {
+                                    try {
+                                        if (event.data instanceof ArrayBuffer) {
+                                            const data = new Uint8Array(event.data);
+                                            
+                                            // 添加MPEG-TS格式验证
+                                            const formatInfo = validateMpegTSFormat(data);
+                                            if (formatInfo.isValid) {
+                                                updateDebugInfo(`接收到有效的MPEG-TS数据: ${data.length} 字节, ${formatInfo.validPackets}个有效包`);
+                                            } else {
+                                                updateDebugInfo(`警告: 接收到的数据不是有效的MPEG-TS格式: ${formatInfo.message}`);
+                                                // 记录数据前16字节用于调试
+                                                const prefix = Array.from(data.slice(0, 16)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+                                                updateDebugInfo(`数据前16字节: ${prefix}`);
+                                            }
+                                            
+                                            // 检查是否是有效的MPEG-TS数据
+                                            if (this._isValidMpegTS(data)) {
+                                                // 检查是否有待处理的分片
+                                                if (this.isReceivingFragments && this.fragmentBuffer) {
+                                                    // 如果当前是完整的MPEG-TS包，且我们有未完成的分片，
+                                                    // 则先处理未完成的分片
+                                                    this._processFragmentBuffer();
+                                                }
+                                                
+                                                // 数据有效，直接传递
+                                                if (this.onmessage) this.onmessage(event);
+                                            } else {
+                                                // 数据无效，尝试修复
+                                                updateDebugInfo('接收到非标准MPEG-TS数据，尝试修复...');
+                                                
+                                                // 尝试修复MPEG-TS数据
+                                                const fixedData = this._fixMpegTSData(data);
+                                                if (fixedData && this._isValidMpegTS(fixedData)) {
+                                                    updateDebugInfo(`MPEG-TS数据修复成功: ${data.length} -> ${fixedData.length} 字节`);
+                                                    
+                                                    // 创建新的消息事件
+                                                    const newEvent = {
+                                                        data: fixedData.buffer,
+                                                        origin: event.origin,
+                                                        lastEventId: event.lastEventId,
+                                                        source: event.source,
+                                                        ports: event.ports
+                                                    };
+                                                    
+                                                    // 传递修复后的数据
+                                                    if (this.onmessage) this.onmessage(newEvent);
+                                                    return;
+                                                }
+                                                
+                                                // 如果修复失败，尝试处理分片数据
+                                                updateDebugInfo('MPEG-TS修复失败，尝试处理分片数据...');
+                                                
+                                                // 检查是否可能是分片数据
+                                                if (this._isPossibleTSFragment(data)) {
+                                                    const now = Date.now();
+                                                    
+                                                    // 如果超过超时时间，重置分片缓冲区
+                                                    if (this.isReceivingFragments && (now - this.lastFragmentTime > this.fragmentTimeout)) {
+                                                        updateDebugInfo('分片超时，重置缓冲区');
+                                                        this.fragmentBuffer = null;
+                                                        this.isReceivingFragments = false;
+                                                    }
+                                                    
+                                                    // 更新最后接收分片的时间
+                                                    this.lastFragmentTime = now;
+                                                    
+                                                    // 如果没有分片缓冲区，创建一个
+                                                    if (!this.fragmentBuffer) {
+                                                        this.fragmentBuffer = new Uint8Array(data);
+                                                        this.isReceivingFragments = true;
+                                                        updateDebugInfo(`开始接收分片，大小: ${data.length} 字节`);
+                                                    } else {
+                                                        // 合并分片
+                                                        const newBuffer = new Uint8Array(this.fragmentBuffer.length + data.length);
+                                                        newBuffer.set(this.fragmentBuffer, 0);
+                                                        newBuffer.set(data, this.fragmentBuffer.length);
+                                                        this.fragmentBuffer = newBuffer;
+                                                        updateDebugInfo(`接收到分片，当前缓冲区大小: ${this.fragmentBuffer.length} 字节`);
+                                                    }
+                                                    
+                                                    // 检查合并后的数据是否是有效的MPEG-TS
+                                                    if (this._isValidMpegTS(this.fragmentBuffer)) {
+                                                        updateDebugInfo(`分片合并后形成有效的MPEG-TS数据，大小: ${this.fragmentBuffer.length} 字节`);
+                                                        
+                                                        // 创建新的消息事件
+                                                        const newEvent = {
+                                                            data: this.fragmentBuffer.buffer,
+                                                            origin: event.origin,
+                                                            lastEventId: event.lastEventId,
+                                                            source: event.source,
+                                                            ports: event.ports
+                                                        };
+                                                        
+                                                        // 重置分片缓冲区
+                                                        this.fragmentBuffer = null;
+                                                        this.isReceivingFragments = false;
+                                                        
+                                                        // 传递合并后的数据
+                                                        if (this.onmessage) this.onmessage(newEvent);
+                                                    }
+                                                    // 如果不是有效的MPEG-TS，继续等待更多分片
+                                                } else {
+                                                    // 尝试其他处理方法
+                                                    const processedData = this._processData(data);
+                                                    if (processedData && processedData.length > 0) {
+                                                        // 创建新的消息事件
+                                                        const newEvent = {
+                                                            data: processedData.buffer,
+                                                            origin: event.origin,
+                                                            lastEventId: event.lastEventId,
+                                                            source: event.source,
+                                                            ports: event.ports
+                                                        };
+                                                        if (this.onmessage) this.onmessage(newEvent);
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            // 非二进制数据，直接传递
+                                            if (this.onmessage) this.onmessage(event);
+                                        }
+                                    } catch (e) {
+                                        updateDebugInfo(`CustomWebSocket: 处理消息错误 - ${e.message}`);
+                                    }
+                                };
+                            } catch (e) {
+                                updateDebugInfo(`CustomWebSocket: 初始化错误 - ${e.message}`);
+                                if (this.onerror) this.onerror(new Event('error'));
+                            }
+                        }
+                        
+                        // 处理分片缓冲区
+                        _processFragmentBuffer() {
+                            if (!this.fragmentBuffer || !this.isReceivingFragments) {
+                                return;
+                            }
+                            
+                            try {
+                                updateDebugInfo(`处理分片缓冲区，大小: ${this.fragmentBuffer.length} 字节`);
+                                
+                                // 创建新的消息事件
+                                const newEvent = {
+                                    data: this.fragmentBuffer.buffer,
+                                    origin: '',
+                                    lastEventId: '',
+                                    source: null,
+                                    ports: []
+                                };
+                                
+                                // 重置分片缓冲区
+                                this.fragmentBuffer = null;
+                                this.isReceivingFragments = false;
+                                
+                                // 传递合并后的数据
+                                if (this.onmessage) this.onmessage(newEvent);
+                            } catch (e) {
+                                updateDebugInfo(`处理分片缓冲区错误: ${e.message}`);
+                                // 出错时重置缓冲区
+                                this.fragmentBuffer = null;
+                                this.isReceivingFragments = false;
+                            }
+                        }
+                        
+                        // 检查是否可能是MPEG-TS分片
+                        _isPossibleTSFragment(data) {
+                            // 检查是否以0x47开头（TS同步字节）
+                            if (data.length > 0 && data[0] === 0x47) {
+                                return true;
+                            }
+                            
+                            // 检查是否包含TS同步字节
+                            for (let i = 0; i < Math.min(data.length, 100); i++) {
+                                if (data[i] === 0x47) {
+                                    return true;
+                                }
+                            }
+                            
+                            return false;
+                        }
+                        
+                        // 检查是否是有效的MPEG-TS数据
+                        _isValidMpegTS(data) {
+                            // MPEG-TS数据应该以0x47开头，并且每188字节一个包
+                            if (data.length < 188) return false;
+                            
+                            // 检查第一个字节是否为0x47 (TS同步字节)
+                            if (data[0] !== 0x47) return false;
+                            
+                            // 检查是否每188字节都有同步字节
+                            let validPackets = 0;
+                            let totalPackets = 0;
+                            let syncPositions = [];
+                            
+                            // 收集所有同步字节位置
+                            for (let i = 0; i < Math.min(data.length, 1880); i++) {
+                                if (data[i] === 0x47) {
+                                    syncPositions.push(i);
+                                }
+                            }
+                            
+                            // 如果找到了至少3个同步字节，检查它们之间的距离
+                            if (syncPositions.length >= 3) {
+                                // 计算同步字节之间的平均距离
+                                let totalDistance = 0;
+                                let validIntervals = 0;
+                                
+                                for (let i = 1; i < syncPositions.length; i++) {
+                                    const interval = syncPositions[i] - syncPositions[i-1];
+                                    // 允许188±2的误差
+                                    if (Math.abs(interval - 188) <= 2) {
+                                        totalDistance += interval;
+                                        validIntervals++;
+                                    }
+                                }
+                                
+                                // 如果有足够的有效间隔，认为是有效的MPEG-TS
+                                if (validIntervals >= 2) {
+                                    const avgDistance = totalDistance / validIntervals;
+                                    // 记录调试信息
+                                    if (Math.abs(avgDistance - 188) <= 2) {
+                                        updateDebugInfo(`检测到有效的MPEG-TS数据，同步字节间隔: ${avgDistance.toFixed(2)}`);
+                                        return true;
+                                    }
+                                }
+                            }
+                            
+                            // 传统检查方法：每188字节检查是否有同步字节
+                            for (let i = 0; i < data.length; i += 188) {
+                                if (i + 188 <= data.length) {
+                                    totalPackets++;
+                                    if (data[i] === 0x47) {
+                                        validPackets++;
+                                    }
+                                }
+                            }
+                            
+                            // 如果至少有70%的包是有效的，认为是有效的MPEG-TS
+                            const validRatio = totalPackets > 0 ? validPackets / totalPackets : 0;
+                            const isValid = validPackets >= 3 && validRatio >= 0.7;
+                            
+                            if (isValid) {
+                                updateDebugInfo(`MPEG-TS数据有效性检查: ${validPackets}/${totalPackets} 有效包 (${(validRatio*100).toFixed(1)}%)`);
+                            }
+                            
+                            return isValid;
+                        }
+                        
+                        // 处理非MPEG-TS数据
+                        _processData(data) {
+                            try {
+                                // 记录数据前几个字节用于调试
+                                let hexString = '';
+                                for (let i = 0; i < Math.min(32, data.length); i++) {
+                                    hexString += data[i].toString(16).padStart(2, '0') + ' ';
+                                    if ((i + 1) % 16 === 0) hexString += '\n';
+                                }
+                                updateDebugInfo(`非MPEG-TS数据前32字节:\n${hexString}`);
+                                
+                                // 检查是否是被截断的MPEG-TS数据
+                                if (data[0] === 0x47) { // 0x47是MPEG-TS同步字节
+                                    updateDebugInfo('检测到可能是被截断的MPEG-TS数据，尝试修复...');
+                                    
+                                    // 检查数据包结构
+                                    let validPackets = 0;
+                                    let invalidPackets = 0;
+                                    let syncPositions = [];
+                                    
+                                    // 查找所有同步字节位置
+                                    for (let i = 0; i < data.length; i++) {
+                                        if (data[i] === 0x47) {
+                                            syncPositions.push(i);
+                                        }
+                                    }
+                                    
+                                    updateDebugInfo(`找到 ${syncPositions.length} 个同步字节位置`);
+                                    
+                                    // 如果有多个同步字节，检查它们之间的距离是否接近188
+                                    if (syncPositions.length >= 2) {
+                                        let validIntervals = 0;
+                                        for (let i = 1; i < syncPositions.length; i++) {
+                                            const interval = syncPositions[i] - syncPositions[i-1];
+                                            if (Math.abs(interval - 188) < 5) { // 允许少量误差
+                                                validIntervals++;
+                                            }
+                                        }
+                                        
+                                        // 如果有效间隔数量足够多，认为是有效的MPEG-TS数据
+                                        if (validIntervals >= 1) {
+                                            updateDebugInfo(`检测到有效的TS包间隔，开始重建MPEG-TS数据`);
+                                            
+                                            // 计算包大小（可能不是标准的188字节）
+                                            let packetSize = 188;
+                                            if (syncPositions.length >= 2) {
+                                                const avgInterval = (syncPositions[syncPositions.length-1] - syncPositions[0]) / (syncPositions.length - 1);
+                                                packetSize = Math.round(avgInterval);
+                                                updateDebugInfo(`计算得到的包大小: ${packetSize} 字节`);
+                                            }
+                                            
+                                            // 修复数据 - 重建完整的包
+                                            const estimatedPackets = Math.ceil(data.length / packetSize);
+                                            const fixedData = new Uint8Array(estimatedPackets * 188);
+                                            let fixedIndex = 0;
+                                            
+                                            for (let i = 0; i < syncPositions.length; i++) {
+                                                const pos = syncPositions[i];
+                                                if (pos + packetSize <= data.length) {
+                                                    // 提取一个完整包
+                                                    const packet = data.slice(pos, pos + Math.min(packetSize, 188));
+                                                    
+                                                    // 如果包小于188字节，填充到标准大小
+                                                    if (packet.length < 188) {
+                                                        const paddedPacket = new Uint8Array(188);
+                                                        paddedPacket.set(packet, 0);
+                                                        fixedData.set(paddedPacket, fixedIndex);
+                                                    } else {
+                                                        fixedData.set(packet.slice(0, 188), fixedIndex);
+                                                    }
+                                                    
+                                                    fixedIndex += 188;
+                                                    validPackets++;
+                                                }
+                                            }
+                                            
+                                            // 调整最终大小
+                                            const finalData = fixedData.slice(0, validPackets * 188);
+                                            updateDebugInfo(`修复后的MPEG-TS数据大小: ${finalData.length} 字节，有效包: ${validPackets}`);
+                                            
+                                            if (validPackets >= 3) {
+                                                return finalData;
+                                            }
+                                        }
+                                    }
+                                    
+                                    // 如果上面的方法失败，尝试传统方法
+                                    for (let i = 0; i < data.length; i += 188) {
+                                        if (i + 188 <= data.length && data[i] === 0x47) {
+                                            validPackets++;
+                                        } else if (i < data.length) {
+                                            invalidPackets++;
+                                        }
+                                    }
+                                    
+                                    updateDebugInfo(`MPEG-TS分析: 有效包 ${validPackets}, 无效包 ${invalidPackets}`);
+                                    
+                                    // 如果有效包数量足够多，认为是有效的MPEG-TS数据
+                                    if (validPackets >= 3) {
+                                        // 修复数据 - 只保留完整的包
+                                        const fixedData = new Uint8Array(validPackets * 188);
+                                        let fixedIndex = 0;
+                                        
+                                        for (let i = 0; i < data.length; i += 188) {
+                                            if (i + 188 <= data.length && data[i] === 0x47) {
+                                                fixedData.set(data.slice(i, i + 188), fixedIndex);
+                                                fixedIndex += 188;
+                                            }
+                                        }
+                                        
+                                        updateDebugInfo(`修复后的MPEG-TS数据大小: ${fixedData.length} 字节`);
+                                        return fixedData;
+                                    }
+                                }
+                                
+                                // 检查是否是IMKH格式
+                                if (data.length > 4 && data[0] === 0x49 && data[1] === 0x4D && data[2] === 0x4B && data[3] === 0x48) {
+                                    updateDebugInfo('检测到IMKH格式数据，尝试提取H.264...');
+                                    // 尝试从IMKH中提取H.264数据
+                                    return this._extractH264FromIMKH(data);
+                                }
+                                
+                                // 检查是否是原始H.264数据
+                                if (data.length > 4 && 
+                                    ((data[0] === 0x00 && data[1] === 0x00 && data[2] === 0x00 && data[3] === 0x01) ||
+                                     (data[0] === 0x00 && data[1] === 0x00 && data[2] === 0x01))) {
+                                    updateDebugInfo('检测到原始H.264数据，需要转换为MPEG-TS...');
+                                    // 这里应该有H.264到MPEG-TS的转换，但这需要更复杂的实现
+                                    // 暂时返回null，表示无法处理
+                                    return null;
+                                }
+                                
+                                // 无法识别的格式
+                                updateDebugInfo('无法识别的数据格式');
+                                return null;
+                            } catch (e) {
+                                updateDebugInfo(`处理数据错误: ${e.message}`);
+                                return null;
+                            }
+                        }
+                        
+                        // 从IMKH格式提取H.264数据
+                        _extractH264FromIMKH(data) {
+                            try {
+                                // 检查数据完整性
+                                if (!data || data.length < 32) {
+                                    updateDebugInfo("数据太短，无法提取H.264");
+                                    return null;
+                                }
+                                
+                                // 检查数据类型 (8-11字节)
+                                const isVideoFrame = data[8] === 2 && data[9] === 0 && data[10] === 0 && data[11] === 1;
+                                
+                                if (isVideoFrame) {
+                                    // 寻找H.264的NAL起始码
+                                    let offset = 32; // 从32字节开始搜索
+                                    let found = false;
+                                    
+                                    for (let i = offset; i < data.length - 4; i++) {
+                                        if ((data[i] === 0 && data[i+1] === 0 && data[i+2] === 0 && data[i+3] === 1) ||
+                                            (data[i] === 0 && data[i+1] === 0 && data[i+2] === 1)) {
+                                            
+                                            offset = i;
+                                            found = true;
+                                            updateDebugInfo(`在偏移量 ${offset} 处找到H.264 NAL起始码`);
+                                            break;
+                                        }
+                                    }
+                                    
+                                    if (found) {
+                                        // 提取H.264数据
+                                        const h264Data = data.slice(offset);
+                                        updateDebugInfo(`提取了 ${h264Data.length} 字节的H.264数据`);
+                                        return h264Data;
+                                    } else {
+                                        updateDebugInfo("未找到H.264 NAL起始码");
+                                    }
+                                } else {
+                                    updateDebugInfo(`非视频帧数据，类型: ${data[8]}.${data[9]}.${data[10]}.${data[11]}`);
+                                }
+                            } catch (e) {
+                                updateDebugInfo(`提取H.264数据异常: ${e.message}`);
+                            }
+                            return null;
+                        }
+                        
+                        // 修复MPEG-TS数据
+                        _fixMpegTSData(data) {
+                            try {
+                                if (!data || data.length < 188) {
+                                    return null;
+                                }
+                                
+                                const TS_PACKET_SIZE = 188;
+                                const SYNC_BYTE = 0x47;
+                                
+                                // 查找所有同步字节位置
+                                const syncPositions = [];
+                                for (let i = 0; i < data.length; i++) {
+                                    if (data[i] === SYNC_BYTE) {
+                                        syncPositions.push(i);
+                                    }
+                                }
+                                
+                                // 如果没有找到同步字节，无法修复
+                                if (syncPositions.length === 0) {
+                                    updateDebugInfo("无法修复MPEG-TS数据: 未找到同步字节");
+                                    return null;
+                                }
+                                
+                                // 尝试找到一个有效的TS包间隔
+                                const intervalCounts = {};
+                                for (let i = 1; i < syncPositions.length; i++) {
+                                    const interval = syncPositions[i] - syncPositions[i-1];
+                                    intervalCounts[interval] = (intervalCounts[interval] || 0) + 1;
+                                }
+                                
+                                // 找出出现次数最多的间隔
+                                let maxCount = 0;
+                                let validInterval = -1;
+                                for (const interval in intervalCounts) {
+                                    if (intervalCounts[interval] > maxCount) {
+                                        maxCount = intervalCounts[interval];
+                                        validInterval = parseInt(interval);
+                                    }
+                                }
+                                
+                                // 如果找到了有效间隔，且接近TS_PACKET_SIZE
+                                if (validInterval > 0 && Math.abs(validInterval - TS_PACKET_SIZE) <= 4) {
+                                    updateDebugInfo(`检测到有效的TS包间隔: ${validInterval} 字节`);
+                                    
+                                    // 创建新的TS数据，每个包都以同步字节开头
+                                    const fixedData = new Uint8Array(Math.floor(data.length / validInterval) * TS_PACKET_SIZE);
+                                    let outputIndex = 0;
+                                    
+                                    // 从第一个同步字节开始
+                                    let startPos = syncPositions[0];
+                                    
+                                    // 复制每个TS包
+                                    while (startPos + validInterval <= data.length && outputIndex + TS_PACKET_SIZE <= fixedData.length) {
+                                        // 确保包的第一个字节是同步字节
+                                        fixedData[outputIndex] = SYNC_BYTE;
+                                        
+                                        // 复制剩余数据
+                                        const bytesToCopy = Math.min(validInterval - 1, TS_PACKET_SIZE - 1);
+                                        for (let i = 0; i < bytesToCopy; i++) {
+                                            if (startPos + 1 + i < data.length) {
+                                                fixedData[outputIndex + 1 + i] = data[startPos + 1 + i];
+                                            } else {
+                                                fixedData[outputIndex + 1 + i] = 0xFF; // 填充
+                                            }
+                                        }
+                                        
+                                        // 如果不足188字节，用填充字节填充
+                                        for (let i = bytesToCopy + 1; i < TS_PACKET_SIZE; i++) {
+                                            fixedData[outputIndex + i] = 0xFF;
+                                        }
+                                        
+                                        outputIndex += TS_PACKET_SIZE;
+                                        startPos += validInterval;
+                                    }
+                                    
+                                    // 如果没有填满输出缓冲区，裁剪数组
+                                    if (outputIndex < fixedData.length) {
+                                        return fixedData.slice(0, outputIndex);
+                                    }
+                                    
+                                    return fixedData;
+                                } else {
+                                    // 无法确定有效间隔，使用标准修复方法
+                                    updateDebugInfo("无法确定有效的TS包间隔，使用标准修复方法");
+                                    
+                                    // 创建新的TS数据
+                                    const fixedData = new Uint8Array(syncPositions.length * TS_PACKET_SIZE);
+                                    let outputIndex = 0;
+                                    
+                                    // 从每个同步字节位置开始，尝试提取一个完整的TS包
+                                    for (const pos of syncPositions) {
+                                        if (pos + TS_PACKET_SIZE <= data.length && outputIndex + TS_PACKET_SIZE <= fixedData.length) {
+                                            for (let i = 0; i < TS_PACKET_SIZE; i++) {
+                                                fixedData[outputIndex + i] = data[pos + i];
+                                            }
+                                            outputIndex += TS_PACKET_SIZE;
+                                        }
+                                    }
+                                    
+                                    // 如果没有填满输出缓冲区，裁剪数组
+                                    if (outputIndex < fixedData.length) {
+                                        return fixedData.slice(0, outputIndex);
+                                    }
+                                    
+                                    return fixedData;
+                                }
+                            } catch (e) {
+                                updateDebugInfo(`修复MPEG-TS数据异常: ${e.message}`);
+                                return null;
+                            }
+                        }
+                        
+                        // 发送数据
+                        send(data) {
+                            if (this._ws && this._ws.readyState === 1) {
+                                this._ws.send(data);
+                            }
+                        }
+                        
+                        // 关闭连接
+                        close(code, reason) {
+                            if (this._ws) {
+                                this._ws.close(code, reason);
+                            }
+                        }
+                    }
+                    
+                    // 创建自定义WebSocket
+                    const options = {
+                        canvas: canvas,
+                        autoplay: true,
+                        audio: false,
+                        loop: false,
+                        pauseWhenHidden: false,
+                        videoBufferSize: 1024*1024, // 1MB视频缓冲区
+                        streaming: true,
+                        onVideoDecode: function() {
+                            // 视频解码事件，表示收到了有效的视频帧
+                            document.getElementById('streamStatus').textContent = 
+                                `视频流状态: 正在播放视频 (已接收 ${receivedFrames} 帧)`;
+                            document.getElementById('streamStatus').style.backgroundColor = '#d4edda';
+                        },
+                        onSourceEstablished: function() {
+                            updateDebugInfo('JSMpeg源已建立');
+                        },
+                        onSourceCompleted: function() {
+                            updateDebugInfo('JSMpeg源已完成');
+                        },
+                        onError: function(error) {
+                            updateDebugInfo(`JSMpeg错误: ${error}`);
+                        }
+                    };
+                    
+                    // 使用自定义WebSocket类
+                    if (typeof JSMpeg !== 'undefined' && JSMpeg.WS) {
+                        // 保存原始的WebSocket类
+                        const originalWS = JSMpeg.WS;
+                        
+                        // 替换为自定义的WebSocket类
+                        JSMpeg.WS = function(url, options) {
+                            return new CustomWebSocket(url, null);
+                        };
+                        
+                        // 创建播放器
+                        jsmpegPlayer = new JSMpeg.Player(wsUrl, options);
+                        
+                        // 恢复原始的WebSocket类
+                        JSMpeg.WS = originalWS;
+                    } else {
+                        // 如果无法替换，则使用标准方式创建
+                        jsmpegPlayer = new JSMpeg.Player(wsUrl, options);
+                    }
+                } else {
+                    // 创建WSSource的Mock对象
+                    class WSSourceMock {
+                        constructor(url, options) {
+                            this.url = url;
+                            this.options = options;
+                            this.destination = null;
+                            this.established = true;
+                            this.completed = false;
+                            this.progress = 0;
+                            
+                            // 回调onSourceEstablished
+                            if (options.onSourceEstablished) {
+                                options.onSourceEstablished(this);
+                            }
+                        }
+                        
+                        connect(destination) {
+                            this.destination = destination;
+                            return true;
+                        }
+                        
+                        start() {
+                            // 模拟启动
+                        }
+                        
+                        resume() {
+                            // 模拟恢复
+                        }
+                        
+                        destroy() {
+                            // 清理资源
+                        }
+                        
+                        // 自定义方法：处理数据
+                        write(data) {
+                            if (this.destination) {
+                                // 直接传递数据到解码器
+                                try {
+                                    this.destination.write(data);
+                                } catch (e) {
+                                    updateDebugInfo(`解码错误: ${e.message}`);
+                                }
+                            }
+                        }
+                    }
+                    
+                    // 注册我们的自定义Source类
+                    if (!JSMpeg.Source.WSSourceMock) {
+                        JSMpeg.Source.WSSourceMock = WSSourceMock;
+                    }
+                    
+                    // 创建JSMpeg播放器
+                    jsmpegPlayer = new JSMpeg.Player('placeholder-url', {
+                        canvas: canvas,
+                        autoplay: true,
+                        audio: false,
+                        loop: false,
+                        pauseWhenHidden: false,
+                        videoBufferSize: 1024*1024, // 1MB视频缓冲区
+                        streaming: true,
+                        source: JSMpeg.Source.WSSourceMock,
+                        onVideoDecode: function() {
+                            // 视频解码事件，表示收到了有效的视频帧
+                            document.getElementById('streamStatus').textContent = 
+                                `视频流状态: 正在播放视频 (已接收 ${receivedFrames} 帧)`;
+                            document.getElementById('streamStatus').style.backgroundColor = '#d4edda';
+                        },
+                        onSourceEstablished: function() {
+                            updateDebugInfo('JSMpeg源已建立');
+                        }
+                    });
+                }
+                
+                updateDebugInfo('JSMpeg播放器已初始化');
+            } catch (error) {
+                updateDebugInfo(`初始化JSMpeg播放器错误详情: ${error.message || error}\n${error.stack || ''}`);
+            }
+        }
+        
+        // 设置直接WebSocket连接并处理JSMpeg播放
+        function setupDirectWebSocket(canvas, channel) {
+            try {
+                // 构建WebSocket URL
+                const wsUrl = `ws://localhost:9999/ws/video/${channel}`;
+                updateDebugInfo(`准备使用WebSocket URL: ${wsUrl}`);
+                
+                updateStatus('正在准备视频流...');
+                document.getElementById('streamStatus').textContent = '视频流状态: 正在准备...';
+                document.getElementById('streamStatus').style.backgroundColor = '#fff3cd';
+                
+                // 更新当前通道
+                currentChannel = channel;
+                
+                // 重置计数器
+                isFirstData = true;
+                receivedBytes = 0;
+                receivedFrames = 0;
+                lastStatsUpdate = Date.now();
+                
+                // 增强JSMpeg的容错能力
+                enhanceJSMpegTolerance();
+                
+                // 注意：不再在这里创建WebSocket连接
+                // 而是在setupJSMpegPlayer中创建
+                
+                // 在MPEG-TS模式下，JSMpeg会自动创建WebSocket连接
+                setupJSMpegPlayer(canvas, true);
+                
+                updateDebugInfo('已准备好处理WebSocket数据');
+            } catch (error) {
+                updateDebugInfo(`初始化WebSocket错误: ${error}`);
+                document.getElementById('streamStatus').textContent = `视频流状态: 初始化错误 - ${error}`;
+                document.getElementById('streamStatus').style.backgroundColor = '#f8d7da';
+            }
+        }
+        
+        // 增强JSMpeg的容错能力
+        function enhanceJSMpegTolerance() {
+            try {
+                if (typeof JSMpeg === 'undefined') {
+                    updateDebugInfo('无法增强JSMpeg容错能力：JSMpeg未定义');
+                    return;
+                }
+                
+                if (!JSMpeg.Decoder || !JSMpeg.Decoder.MPEG1) {
+                    updateDebugInfo('无法增强JSMpeg容错能力：JSMpeg.Decoder.MPEG1未定义');
+                    return;
+                }
+                
+                updateDebugInfo('开始增强JSMpeg容错能力...');
+                
+                // 保存原始的解码函数
+                const originalDecode = JSMpeg.Decoder.MPEG1.prototype.decode;
+                
+                // 替换为增强的解码函数
+                JSMpeg.Decoder.MPEG1.prototype.decode = function() {
+                    try {
+                        // 调用原始解码函数
+                        return originalDecode.apply(this, arguments);
+                    } catch (e) {
+                        // 捕获解码错误
+                        console.error('JSMpeg解码错误:', e);
+                        // 尝试恢复
+                        if (this.bits) {
+                            this.bits.index = (this.bits.index + 7) & ~7; // 字节对齐
+                            this.bits.skipBits(8); // 跳过一个字节
+                        }
+                        return false; // 继续处理
+                    }
+                };
+                
+                // 增强MPEG1视频解码器的容错能力
+                if (JSMpeg.Decoder && JSMpeg.Decoder.MPEG1Video) {
+                    // 增强解码帧函数
+                    const originalDecodeFrame = JSMpeg.Decoder.MPEG1Video.prototype.decodeFrame;
+                    
+                    JSMpeg.Decoder.MPEG1Video.prototype.decodeFrame = function(bufferOrBits) {
+                        try {
+                            return originalDecodeFrame.call(this, bufferOrBits);
+                        } catch (e) {
+                            console.error('MPEG1视频帧解码错误:', e);
+                            
+                            // 尝试恢复 - 重置比特流读取位置
+                            if (bufferOrBits && bufferOrBits.index) {
+                                // 尝试跳过当前帧
+                                const oldIndex = bufferOrBits.index;
+                                bufferOrBits.index = (bufferOrBits.index + 7) & ~7; // 字节对齐
+                                bufferOrBits.skipBytes(16); // 跳过一些数据
+                                console.warn('尝试恢复解码，从', oldIndex, '跳到', bufferOrBits.index);
+                            }
+                            
+                            return false;
+                        }
+                    };
+                    
+                    // 增强查找起始码函数
+                    const originalFindStartCode = JSMpeg.Decoder.MPEG1Video.prototype.findStartCode;
+                    
+                    JSMpeg.Decoder.MPEG1Video.prototype.findStartCode = function(code) {
+                        try {
+                            return originalFindStartCode.call(this, code);
+                        } catch (e) {
+                            console.error('查找起始码错误:', e);
+                            return -1;
+                        }
+                    };
+                }
+                
+                updateDebugInfo('JSMpeg容错能力增强完成');
+            } catch (e) {
+                updateDebugInfo(`增强JSMpeg容错能力失败: ${e.message}`);
+            }
+        }
+        
+        // 设置多画面预览
+        function setupMultiView() {
+            try {
+                const multiViewContainer = document.getElementById('multiView');
+                multiViewContainer.innerHTML = ''; // 清空容器
+                
+                // 创建4个视频元素
+                for (let i = 1; i <= 4; i++) {
+                    const videoItem = document.createElement('div');
+                    videoItem.className = 'video-item';
+                    
+                    const canvas = document.createElement('canvas');
+                    canvas.id = `canvas-${i}`;
+                    canvas.width = 400;
+                    canvas.height = 250;
+                    
+                    const caption = document.createElement('div');
+                    caption.className = 'caption';
+                    caption.textContent = `通道 ${i}`;
+                    
+                    videoItem.appendChild(canvas);
+                    videoItem.appendChild(caption);
+                    multiViewContainer.appendChild(videoItem);
+                    
+                    // 启动预览
+                    startMultiViewPreview(i, canvas);
+                    multiViewChannels.push(i);
+                }
+                
+                multiViewActive = true;
+                updateStatus('多画面预览已启动');
+            } catch (error) {
+                updateStatus('设置多画面预览异常: ' + error, true);
+            }
+        }
+        
+        // 为多画面启动预览
+        async function startMultiViewPreview(channel, canvas) {
+            try {
+                // 调用后端开始预览
+                const response = await fetch(`http://localhost:9999/ws-stream/start?channel=${channel}&streamType=1&isIPChannel=true`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    // 设置WebSocket直接连接
+                    setupDirectWebSocket(canvas, channel);
+                } else {
+                    console.error('启动通道预览失败:', data.message);
+                }
+            } catch (error) {
+                console.error('启动通道预览异常:', error);
+            }
+        }
+        
+        // 停止多画面预览
+        async function stopMultiView() {
+            try {
+                // 停止所有通道预览
+                for (const channel of multiViewChannels) {
+                    try {
+                        await fetch(`http://localhost:9999/ws-stream/stop?channel=${channel}`);
+                    } catch (e) {
+                        console.error(`停止通道 ${channel} 预览异常:`, e);
+                    }
+                }
+                
+                // 清空多画面容器
+                document.getElementById('multiView').innerHTML = '';
+                multiViewChannels = [];
+                multiViewActive = false;
+                
+                updateStatus('多画面预览已停止');
+            } catch (error) {
+                updateStatus('停止多画面预览异常: ' + error, true);
+            }
+        }
+        
+        // 添加录像回放相关函数
+        
+        // 初始化当前时间
+        function initDateTime() {
+            const now = new Date();
+            const endTimeInput = document.getElementById('endTime');
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            
+            endTimeInput.value = `${year}-${month}-${day}T${hours}:${minutes}`;
+        }
+        
+        // 查找录像文件
+        async function searchRecordFiles() {
+            try {
+                updateStatus('正在查找录像文件...');
+                
+                // 获取参数
+                const channel = document.getElementById('playbackChannelSelect').value;
+                const isIPChannel = document.getElementById('playbackIsIPChannel').checked;
+                const startTime = document.getElementById('startTime').value.replace('T', ' ');
+                const endTime = document.getElementById('endTime').value.replace('T', ' ');
+                
+                // 调用后端查找录像文件
+                const response = await fetch(`http://localhost:9999/sdk/findRecordFiles?channel=${channel}&isIPChannel=${isIPChannel}&startTime=${startTime}&endTime=${endTime}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('查找录像文件成功，共找到 ' + data.files.length + ' 个文件');
+                    
+                    // 显示文件列表
+                    const fileListDiv = document.getElementById('fileList');
+                    if (data.files && data.files.length > 0) {
+                        let html = '<ul>';
+                        data.files.forEach((file, index) => {
+                            html += `<li>
+                                <input type="radio" name="recordFile" id="file${index}" value="${file.fileName}" 
+                                    data-start="${file.startTime}" data-end="${file.endTime}" data-size="${file.fileSize}">
+                                <label for="file${index}">${file.fileName} (${file.startTime} - ${file.endTime}, ${Math.round(file.fileSize/1024/1024*100)/100} MB)</label>
+                            </li>`;
+                        });
+                        html += '</ul>';
+                        fileListDiv.innerHTML = html;
+                        
+                        // 启用回放按钮
+                        document.getElementById('startPlaybackBtn').disabled = false;
+                    } else {
+                        fileListDiv.innerHTML = '未找到录像文件';
+                        document.getElementById('startPlaybackBtn').disabled = true;
+                    }
+                } else {
+                    updateStatus('查找录像文件失败: ' + data.message, true);
+                    document.getElementById('fileList').innerHTML = '查询失败: ' + data.message;
+                }
+            } catch (error) {
+                updateStatus('查找录像文件异常: ' + error, true);
+                document.getElementById('fileList').innerHTML = '查询异常: ' + error;
+            }
+        }
+        
+        // 开始回放
+        async function startPlayback() {
+            try {
+                // 获取选中的文件
+                const selectedFile = document.querySelector('input[name="recordFile"]:checked');
+                if (!selectedFile) {
+                    updateStatus('请先选择一个录像文件', true);
+                    return;
+                }
+                
+                updateStatus('正在开始回放...');
+                
+                const fileName = selectedFile.value;
+                const channel = document.getElementById('playbackChannelSelect').value;
+                const isIPChannel = document.getElementById('playbackIsIPChannel').checked;
+                
+                // 调用后端开始回放
+                const response = await fetch(`http://localhost:9999/sdk/startPlayback?channel=${channel}&fileName=${encodeURIComponent(fileName)}&isIPChannel=${isIPChannel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('回放开始成功');
+                    
+                    // 启用停止按钮
+                    document.getElementById('stopPlaybackBtn').disabled = false;
+                    document.getElementById('startPlaybackBtn').disabled = true;
+                    
+                    // 更新回放状态
+                    document.getElementById('streamStatus').textContent = '视频流状态: 正在回放录像';
+                    document.getElementById('streamStatus').style.backgroundColor = '#d4edda';
+                } else {
+                    updateStatus('开始回放失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('开始回放异常: ' + error, true);
+            }
+        }
+        
+        // 停止回放
+        async function stopPlayback() {
+            try {
+                updateStatus('正在停止回放...');
+                
+                const channel = document.getElementById('playbackChannelSelect').value;
+                
+                // 调用后端停止回放
+                const response = await fetch(`http://localhost:9999/sdk/stopPlayback?channel=${channel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('回放已停止');
+                    
+                    // 更新按钮状态
+                    document.getElementById('stopPlaybackBtn').disabled = true;
+                    document.getElementById('startPlaybackBtn').disabled = false;
+                    
+                    // 更新回放状态
+                    document.getElementById('streamStatus').textContent = '视频流状态: 回放已停止';
+                    document.getElementById('streamStatus').style.backgroundColor = '#fff3cd';
+                } else {
+                    updateStatus('停止回放失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('停止回放异常: ' + error, true);
+            }
+        }
+        
+        // 添加WebSocket连接测试
+        function testWebSocketConnection() {
+            try {
+                updateDebugInfo('测试WebSocket连接: ws://localhost:9999/ws/video/1');
+                const testWs = new WebSocket('ws://localhost:9999/ws/video/1');
+                
+                testWs.onopen = function() {
+                    updateDebugInfo('WebSocket测试连接成功!');
+                    document.getElementById('status').textContent = '状态: WebSocket连接测试成功';
+                    document.getElementById('status').style.backgroundColor = '#e8f5e9';
+                    document.getElementById('status').style.borderLeftColor = '#4CAF50';
+                    
+                    // 5秒后关闭测试连接
+                    setTimeout(function() {
+                        testWs.close();
+                        updateDebugInfo('WebSocket测试连接已关闭');
+                    }, 5000);
+                };
+                
+                testWs.onclose = function(event) {
+                    updateDebugInfo(`WebSocket测试连接已关闭，代码: ${event.code}, 原因: ${event.reason}`);
+                };
+                
+                testWs.onerror = function(error) {
+                    updateDebugInfo('WebSocket测试连接错误');
+                    document.getElementById('status').textContent = '状态: WebSocket连接测试失败';
+                    document.getElementById('status').style.backgroundColor = '#ffebee';
+                    document.getElementById('status').style.borderLeftColor = '#f44336';
+                };
+                
+                testWs.onmessage = function(event) {
+                    if (event.data instanceof ArrayBuffer) {
+                        const data = new Uint8Array(event.data);
+                        updateDebugInfo(`收到二进制数据，大小: ${data.length} 字节, 前几个字节: ${Array.from(data.slice(0, 8)).map(b => b.toString(16).padStart(2, '0')).join(' ')}`);
+                    } else {
+                        updateDebugInfo(`收到文本数据: ${event.data}`);
+                    }
+                };
+            } catch (error) {
+                updateDebugInfo(`WebSocket测试连接异常: ${error.message}`);
+            }
+        }
+        
+        // 添加JSMpeg库加载检查
+        window.onload = function() {
+            updateStatus('页面已加载，请初始化SDK');
+            initDateTime(); // 初始化时间控件
+            
+            // 检查JSMpeg库是否正确加载
+            if (typeof JSMpeg === 'undefined') {
+                updateDebugInfo('错误: JSMpeg库未加载，请检查jsmpeg.min.js文件路径');
+                document.getElementById('status').textContent = '状态: JSMpeg库加载失败';
+                document.getElementById('status').style.backgroundColor = '#ffebee';
+                document.getElementById('status').style.borderLeftColor = '#f44336';
+            } else {
+                updateDebugInfo('JSMpeg库已成功加载，版本: ' + (JSMpeg.VERSION || '未知'));
+                
+                // 直接修补JSMpeg库
+                patchJSMpegLibrary();
+                
+                // 增强JSMpeg容错能力 - 确保JSMpeg已加载
+                setTimeout(function() {
+                    enhanceJSMpegTolerance();
+                }, 500);
+                
+                // 自动测试WebSocket连接
+                setTimeout(testWebSocketConnection, 1000);
+            }
+            
+            updateDebugInfo('页面初始化完成');
+        };
+        
+        // 直接修补JSMpeg库，消除"Possible garbage data"警告
+        function patchJSMpegLibrary() {
+            try {
+                if (typeof JSMpeg === 'undefined') {
+                    updateDebugInfo('无法修补JSMpeg库：JSMpeg未定义');
+                    return;
+                }
+                
+                updateDebugInfo('开始修补JSMpeg库...');
+                
+                // 直接替换resync方法
+                if (JSMpeg.Demuxer && JSMpeg.Demuxer.TS && JSMpeg.Demuxer.TS.prototype) {
+                    JSMpeg.Demuxer.TS.prototype.resync = function() {
+                        // 如果数据不足，直接返回false
+                        if (!this.bits.has(188 * 6 << 3)) {
+                            return false;
+                        }
+                        
+                        var byteIndex = this.bits.index >> 3;
+                        
+                        // 使用更宽松的同步策略
+                        for (var i = 0; i < 187; i++) {
+                            if (this.bits.bytes[byteIndex + i] === 71) { // 0x47
+                                var foundSync = true;
+                                // 检查至少2个连续的同步标记 (降低要求)
+                                for (var j = 1; j < 3; j++) {
+                                    if (byteIndex + i + 188 * j >= this.bits.bytes.length || 
+                                        this.bits.bytes[byteIndex + i + 188 * j] !== 71) {
+                                        foundSync = false;
+                                        break;
+                                    }
+                                }
+                                
+                                if (foundSync) {
+                                    this.bits.index = (byteIndex + i + 1) << 3;
+                                    return true;
+                                }
+                            }
+                        }
+                        
+                        // 如果没有找到标准同步模式，尝试查找任何同步字节
+                        for (var i = 0; i < 187; i++) {
+                            if (this.bits.bytes[byteIndex + i] === 71) { // 0x47
+                                // 找到单个同步字节，也尝试使用它
+                                this.bits.index = (byteIndex + i + 1) << 3;
+                                return true;
+                            }
+                        }
+                        
+                        // 完全静默跳过数据，不显示警告
+                        // console.warn("JSMpeg: Possible garbage data. Skipping.");
+                        this.bits.skip(187 << 3);
+                        return false;
+                    };
+                    updateDebugInfo('JSMpeg库修补成功，已替换resync方法');
+                } else {
+                    updateDebugInfo('无法修补JSMpeg库：JSMpeg.Demuxer.TS未定义');
+                }
+            } catch (e) {
+                updateDebugInfo(`修补JSMpeg库失败: ${e.message}`);
+            }
+        }
+
+        // 直接测试JSMpeg播放器
+        function testJSMpegPlayer() {
+            try {
+                updateDebugInfo('开始直接测试JSMpeg播放器...');
+                
+                // 清理可能存在的播放器实例
+                if (window.testPlayer) {
+                    window.testPlayer.destroy();
+                    window.testPlayer = null;
+                }
+                
+                // 使用简单的配置创建播放器
+                const canvas = document.getElementById('videoCanvas');
+                const url = 'ws://localhost:9999/ws/video/1';
+                
+                updateDebugInfo(`创建JSMpeg播放器，URL: ${url}`);
+                
+                // 创建播放器前先增强容错能力
+                enhanceJSMpegTolerance();
+                
+                // 创建自定义WebSocket类，添加日志
+                class LoggingWebSocket extends WebSocket {
+                    constructor(url, protocols) {
+                        super(url, protocols);
+                        updateDebugInfo(`LoggingWebSocket: 连接到 ${url}`);
+                        
+                        this.binaryType = 'arraybuffer';
+                        
+                        this.onopen = (event) => {
+                            updateDebugInfo('LoggingWebSocket: 连接已打开');
+                            if (this._userOnOpen) this._userOnOpen(event);
+                        };
+                        
+                        this.onclose = (event) => {
+                            updateDebugInfo(`LoggingWebSocket: 连接已关闭 (${event.code})`);
+                            if (this._userOnClose) this._userOnClose(event);
+                        };
+                        
+                        this.onerror = (event) => {
+                            updateDebugInfo(`LoggingWebSocket: 连接错误`);
+                            if (this._userOnError) this._userOnError(event);
+                        };
+                        
+                        this.onmessage = (event) => {
+                            if (event.data instanceof ArrayBuffer) {
+                                const data = new Uint8Array(event.data);
+                                if (data.length > 0) {
+                                    const prefix = Array.from(data.slice(0, 8)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+                                    updateDebugInfo(`收到数据: ${data.length} 字节, 前缀: ${prefix}`);
+                                    
+                                    // 检查是否是MPEG-TS数据 (以0x47开头)
+                                    if (data[0] === 0x47) {
+                                        updateDebugInfo('收到有效的MPEG-TS数据');
+                                    } else {
+                                        updateDebugInfo(`警告: 数据不是标准MPEG-TS格式 (应以0x47开头)`);
+                                    }
+                                }
+                            }
+                            
+                            if (this._userOnMessage) this._userOnMessage(event);
+                        };
+                    }
+                    
+                    set onopen(fn) {
+                        this._userOnOpen = fn;
+                    }
+                    
+                    set onclose(fn) {
+                        this._userOnClose = fn;
+                    }
+                    
+                    set onerror(fn) {
+                        this._userOnError = fn;
+                    }
+                    
+                    set onmessage(fn) {
+                        this._userOnMessage = fn;
+                    }
+                }
+                
+                // 保存原始WebSocket
+                const OriginalWebSocket = window.WebSocket;
+                
+                // 替换为自定义WebSocket
+                window.WebSocket = LoggingWebSocket;
+                
+                // 创建播放器
+                window.testPlayer = new JSMpeg.Player(url, {
+                    canvas: canvas,
+                    autoplay: true,
+                    audio: false,
+                    loop: false,
+                    pauseWhenHidden: false,
+                    videoBufferSize: 1024*1024, // 1MB视频缓冲区
+                    onVideoDecode: function() {
+                        updateDebugInfo('JSMpeg: 成功解码视频帧');
+                    },
+                    onSourceEstablished: function() {
+                        updateDebugInfo('JSMpeg: 源已建立');
+                    },
+                    onSourceCompleted: function() {
+                        updateDebugInfo('JSMpeg: 源已完成');
+                    },
+                    onError: function(error) {
+                        updateDebugInfo(`JSMpeg错误: ${error}`);
+                    }
+                });
+                
+                // 恢复原始WebSocket
+                window.WebSocket = OriginalWebSocket;
+                
+                updateDebugInfo('JSMpeg播放器已创建，等待视频流...');
+                document.getElementById('streamStatus').textContent = '视频流状态: 等待数据...';
+                document.getElementById('streamStatus').style.backgroundColor = '#fff3cd';
+                
+            } catch (error) {
+                updateDebugInfo(`创建JSMpeg播放器失败: ${error.message}\n${error.stack}`);
+            }
+        }
+
+        // 手动加载JSMpeg库
+        function loadJSMpegLibrary() {
+            try {
+                updateDebugInfo('尝试手动加载JSMpeg库...');
+                
+                // 移除可能存在的旧脚本
+                const oldScript = document.querySelector('script[src*="jsmpeg"]');
+                if (oldScript) {
+                    oldScript.parentNode.removeChild(oldScript);
+                    updateDebugInfo('已移除旧的JSMpeg脚本');
+                }
+                
+                // 创建新脚本元素
+                const script = document.createElement('script');
+                script.src = './jsmpeg.min.js';
+                script.onload = function() {
+                    updateDebugInfo('JSMpeg库加载成功！');
+                    document.getElementById('status').textContent = '状态: JSMpeg库已手动加载';
+                    document.getElementById('status').style.backgroundColor = '#e8f5e9';
+                    document.getElementById('status').style.borderLeftColor = '#4CAF50';
+                    
+                    // 尝试增强JSMpeg容错能力
+                    if (typeof JSMpeg !== 'undefined') {
+                        enhanceJSMpegTolerance();
+                    }
+                };
+                script.onerror = function() {
+                    updateDebugInfo('JSMpeg库加载失败！');
+                    document.getElementById('status').textContent = '状态: JSMpeg库加载失败';
+                    document.getElementById('status').style.backgroundColor = '#ffebee';
+                    document.getElementById('status').style.borderLeftColor = '#f44336';
+                };
+                
+                // 添加到文档
+                document.head.appendChild(script);
+                updateDebugInfo('已添加JSMpeg脚本到文档');
+            } catch (error) {
+                updateDebugInfo(`手动加载JSMpeg库失败: ${error.message}`);
+            }
+        }
+
+        // 分析MPEG-TS数据格式
+        function analyzeMpegTsFormat() {
+            try {
+                updateDebugInfo('开始分析MPEG-TS数据格式...');
+                
+                // 创建WebSocket连接
+                const ws = new WebSocket('ws://localhost:9999/ws/video/1');
+                ws.binaryType = 'arraybuffer';
+                
+                let receivedPackets = 0;
+                let validPackets = 0;
+                let invalidPackets = 0;
+                let totalBytes = 0;
+                let syncPositions = [];
+                let intervalIds = [];
+                
+                ws.onopen = function() {
+                    updateDebugInfo('WebSocket连接已打开，等待数据...');
+                    
+                    // 设置超时，10秒后关闭连接
+                    const timeoutId = setTimeout(function() {
+                        updateDebugInfo('分析超时，关闭连接');
+                        ws.close();
+                    }, 10000);
+                    
+                    intervalIds.push(timeoutId);
+                };
+                
+                ws.onclose = function() {
+                    updateDebugInfo('WebSocket连接已关闭');
+                    // 清理所有定时器
+                    intervalIds.forEach(id => clearTimeout(id));
+                    
+                    // 显示分析结果
+                    if (receivedPackets > 0) {
+                        const validPercentage = (validPackets / receivedPackets * 100).toFixed(2);
+                        updateDebugInfo(`分析结果: 
+                            总接收数据包: ${receivedPackets}
+                            有效MPEG-TS包: ${validPackets} (${validPercentage}%)
+                            无效数据包: ${invalidPackets}
+                            总字节数: ${totalBytes}
+                            同步字节位置: ${syncPositions.slice(0, 10).join(', ')}${syncPositions.length > 10 ? '...' : ''}
+                        `);
+                        
+                        if (validPackets === 0) {
+                            updateDebugInfo('警告: 未检测到有效的MPEG-TS包，可能需要检查数据格式转换');
+                        } else if (validPercentage < 80) {
+                            updateDebugInfo('警告: 有效MPEG-TS包比例较低，可能存在数据格式问题');
+                        } else {
+                            updateDebugInfo('MPEG-TS数据格式正常');
+                        }
+                    } else {
+                        updateDebugInfo('未收到任何数据包');
+                    }
+                };
+                
+                ws.onerror = function() {
+                    updateDebugInfo('WebSocket连接错误');
+                };
+                
+                ws.onmessage = function(event) {
+                    if (event.data instanceof ArrayBuffer) {
+                        const data = new Uint8Array(event.data);
+                        totalBytes += data.length;
+                        receivedPackets++;
+                        
+                        // 检查数据是否是有效的MPEG-TS
+                        if (data.length > 0) {
+                            // 查找所有同步字节位置
+                            for (let i = 0; i < Math.min(data.length, 1000); i++) {
+                                if (data[i] === 0x47) { // 0x47 是MPEG-TS同步字节
+                                    syncPositions.push(i);
+                                    if (syncPositions.length > 100) break;
+                                }
+                            }
+                            
+                            // 检查是否每188字节都有同步字节
+                            let localValidPackets = 0;
+                            for (let i = 0; i < data.length; i += 188) {
+                                if (i + 188 <= data.length && data[i] === 0x47) {
+                                    localValidPackets++;
+                                }
+                            }
+                            
+                            validPackets += localValidPackets;
+                            invalidPackets += (Math.floor(data.length / 188) - localValidPackets);
+                            
+                            // 只分析前几个包
+                            if (receivedPackets >= 10) {
+                                ws.close();
+                                return;
+                            }
+                            
+                            // 记录前16字节用于调试
+                            const prefix = Array.from(data.slice(0, 16)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+                            updateDebugInfo(`收到数据包 #${receivedPackets}: ${data.length} 字节, 前16字节: ${prefix}`);
+                            
+                            // 检查是否是MPEG-TS数据 (以0x47开头)
+                            if (data[0] === 0x47) {
+                                updateDebugInfo(`数据包 #${receivedPackets} 是有效的MPEG-TS格式`);
+                            } else {
+                                updateDebugInfo(`警告: 数据包 #${receivedPackets} 不是标准MPEG-TS格式 (应以0x47开头)`);
+                            }
+                        }
+                    }
+                };
+            } catch (error) {
+                updateDebugInfo(`分析MPEG-TS数据格式失败: ${error.message}`);
+            }
+        }
+
+        // 验证MPEG-TS格式
+        function validateMpegTSFormat(data) {
+            const result = {
+                isValid: false,
+                validPackets: 0,
+                invalidPackets: 0,
+                syncPositions: [],
+                message: ""
+            };
+            
+            // 数据太小，不可能是有效的MPEG-TS
+            if (!data || data.length < 188) {
+                result.message = `数据太小: ${data ? data.length : 0} 字节`;
+                return result;
+            }
+            
+            // 检查第一个字节是否为同步字节(0x47)
+            if (data[0] !== 0x47) {
+                result.message = `第一个字节不是同步字节: 0x${data[0].toString(16)} (应为0x47)`;
+            }
+            
+            // 查找所有同步字节位置
+            for (let i = 0; i < Math.min(data.length, 1000); i++) {
+                if (data[i] === 0x47) {
+                    result.syncPositions.push(i);
+                    if (result.syncPositions.length >= 10) break;
+                }
+            }
+            
+            // 检查每个188字节包的起始是否为同步字节
+            let totalPackets = 0;
+            for (let i = 0; i < data.length; i += 188) {
+                if (i + 188 <= data.length) {
+                    totalPackets++;
+                    if (data[i] === 0x47) {
+                        result.validPackets++;
+                    } else {
+                        result.invalidPackets++;
+                    }
+                }
+            }
+            
+            // 检查是否有足够的有效包
+            if (totalPackets > 0) {
+                const validRatio = result.validPackets / totalPackets;
+                result.isValid = result.validPackets >= 3 && validRatio >= 0.7;
+                
+                if (!result.isValid && result.message === "") {
+                    result.message = `有效包比例太低: ${result.validPackets}/${totalPackets} (${(validRatio*100).toFixed(1)}%)`;
+                }
+            } else {
+                result.message = "没有完整的TS包";
+            }
+            
+            // 检查同步字节是否按188字节间隔出现
+            if (result.syncPositions.length >= 3) {
+                let validIntervals = 0;
+                for (let i = 1; i < result.syncPositions.length; i++) {
+                    const interval = result.syncPositions[i] - result.syncPositions[i-1];
+                    if (Math.abs(interval - 188) <= 2) { // 允许2字节的误差
+                        validIntervals++;
+                    }
+                }
+                
+                // 如果大部分间隔都接近188，认为是有效的MPEG-TS
+                const intervalRatio = validIntervals / (result.syncPositions.length - 1);
+                if (intervalRatio >= 0.7) {
+                    result.isValid = true;
+                } else if (result.message === "") {
+                    result.message = `同步字节间隔不规则: ${validIntervals}/${result.syncPositions.length-1} 有效间隔`;
+                }
+            }
+            
+            return result;
+        }
+    </script>
+    
+    <div class="control-group">
+        <h3>调试工具</h3>
+        <button onclick="testWebSocketConnection()">测试WebSocket连接</button>
+        <button onclick="enhanceJSMpegTolerance()">增强JSMpeg容错能力</button>
+        <button onclick="testJSMpegPlayer()">直接测试JSMpeg播放器</button>
+        <button onclick="loadJSMpegLibrary()">手动加载JSMpeg库</button>
+        <button onclick="analyzeMpegTsFormat()">分析MPEG-TS格式</button>
+    </div>
+</body>
+</html> 

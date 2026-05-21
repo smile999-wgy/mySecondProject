@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海康摄像头监控系统</title>
+    <!-- 禁用favicon请求 -->
+    <link rel="icon" href="data:,">
+    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.2.3/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            padding-top: 50px;
+        }
+        .header {
+            margin-bottom: 40px;
+            text-align: center;
+        }
+        .card {
+            margin-bottom: 20px;
+            transition: transform 0.3s;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        .card-img-top {
+            height: 200px;
+            object-fit: cover;
+            background-color: #eee;
+        }
+        .footer {
+            margin-top: 50px;
+            padding: 20px 0;
+            text-align: center;
+            color: #6c757d;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>海康威视摄像头监控系统</h1>
+            <p class="lead">选择合适的播放方式查看摄像头视频流</p>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-img-top d-flex align-items-center justify-content-center bg-dark text-white">
+                        <div class="text-center">
+                            <h3>JSMpeg播放器</h3>
+                            <p>使用WebSocket + JSMpeg实现</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title">JSMpeg直接播放</h5>
+                        <p class="card-text">使用JSMpeg库直接解码H.264视频流，适用于大多数浏览器，但可能存在兼容性问题。</p>
+                        <a href="/jsmpeg" class="btn btn-primary">使用JSMpeg播放器</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-img-top d-flex align-items-center justify-content-center bg-success text-white">
+                        <div class="text-center">
+                            <h3>直接HLS播放器</h3>
+                            <p>使用SDK直接转HLS实现</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title">直接HLS流媒体播放</h5>
+                        <p class="card-text">使用HLS.js库播放直接从SDK转换的HLS视频流，兼容性好，延迟低，支持大多数现代浏览器。</p>
+                        <a href="/direct" class="btn btn-success">使用直接HLS播放器</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-img-top d-flex align-items-center justify-content-center bg-info text-white">
+                        <div class="text-center">
+                            <h3>标准HLS播放器</h3>
+                            <p>使用FFmpeg + ZLMediaKit实现</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title">标准HLS流播放</h5>
+                        <p class="card-text">使用FFmpeg将RTSP转换为HLS流，通过ZLMediaKit分发，延迟稍高但稳定性好。</p>
+                        <a href="/hls" class="btn btn-info">使用标准HLS播放器</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-img-top d-flex align-items-center justify-content-center bg-warning text-dark">
+                        <div class="text-center">
+                            <h3>系统管理</h3>
+                            <p>设备管理与系统配置</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title">系统管理</h5>
+                        <p class="card-text">管理摄像头设备、查看系统日志、配置系统参数等功能。</p>
+                        <a href="/admin" class="btn btn-warning">进入系统管理</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>海康威视摄像头监控系统 &copy; 2025</p>
+        </div>
+    </div>
+
+    <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.2.3/js/bootstrap.bundle.min.js"></script>
+</body>
+</html> 

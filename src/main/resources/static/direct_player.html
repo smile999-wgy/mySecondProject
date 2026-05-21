@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海康摄像头 - 直接HLS播放器</title>
+    <!-- 禁用favicon请求 -->
+    <link rel="icon" href="data:,">
+    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.2.3/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+            color: #333;
+            padding-top: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .header {
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        .video-container {
+            background-color: #000;
+            padding: 0;
+            border-radius: 5px;
+            overflow: hidden;
+            position: relative;
+            margin-bottom: 20px;
+        }
+        video {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        .controls {
+            margin-top: 20px;
+            margin-bottom: 30px;
+        }
+        .status {
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            background-color: #e9ecef;
+        }
+        .channel-btn {
+            margin-right: 5px;
+            margin-bottom: 5px;
+        }
+        .video-status {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 18px;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 5px;
+            display: none;
+        }
+        .debug {
+            margin-top: 20px;
+            font-family: monospace;
+            background-color: #f5f5f5;
+            padding: 15px;
+            border-radius: 5px;
+            height: 200px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+        .multi-view {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-gap: 10px;
+            margin-top: 20px;
+        }
+        .video-item {
+            position: relative;
+        }
+        .video-item video {
+            width: 100%;
+            height: 250px;
+            background-color: #000;
+        }
+        .video-item .caption {
+            position: absolute;
+            bottom: 5px;
+            left: 5px;
+            background-color: rgba(0,0,0,0.6);
+            color: white;
+            padding: 3px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>海康摄像头 直接HLS播放器</h1>
+            <p class="lead">通过SDK直接将H.264转HLS实现的低延迟视频预览</p>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="video-container">
+                    <video id="videoPlayer" controls autoplay playsinline></video>
+                    <div id="loading" class="loading">加载中...</div>
+                    <div id="videoStatus" class="video-status">未播放</div>
+                </div>
+            </div>
+            
+            <div class="col-lg-4">
+                <div class="status">
+                    <h5>当前状态</h5>
+                    <div id="streamStatus">等待连接...</div>
+                    <div id="urlInfo" class="mt-2">
+                        <small>HLS URL: <span id="hlsUrl">未获取</span></small>
+                    </div>
+                </div>
+                
+                <div class="controls">
+                    <h5>SDK控制</h5>
+                    <div class="mb-3">
+                        <button id="initBtn" class="btn btn-primary">初始化SDK</button>
+                        <button id="loginBtn" class="btn btn-primary">登录设备</button>
+                    </div>
+                    
+                    <h5>通道选择</h5>
+                    <div id="channelButtons" class="mb-3">
+                        <button class="btn btn-primary channel-btn" data-channel="1">通道1</button>
+                        <button class="btn btn-outline-primary channel-btn" data-channel="2">通道2</button>
+                        <button class="btn btn-outline-primary channel-btn" data-channel="3">通道3</button>
+                        <button class="btn btn-outline-primary channel-btn" data-channel="4">通道4</button>
+                    </div>
+                    
+                    <h5>码流选择</h5>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="streamType" id="mainStream" value="0" checked>
+                        <label class="form-check-label" for="mainStream">主码流</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="streamType" id="subStream" value="1">
+                        <label class="form-check-label" for="subStream">子码流</label>
+                    </div>
+                    
+                    <div class="mt-3">
+                        <button id="startBtn" class="btn btn-success">开始播放</button>
+                        <button id="stopBtn" class="btn btn-danger" disabled>停止播放</button>
+                        <button id="refreshBtn" class="btn btn-secondary ms-2">刷新</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="accordion" id="accordionExample">
+                    <div class="accordion-item">
+                        <h2 class="accordion-header" id="headingOne">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOne" aria-expanded="false" aria-controls="collapseOne">
+                                调试信息
+                            </button>
+                        </h2>
+                        <div id="collapseOne" class="accordion-collapse collapse" aria-labelledby="headingOne" data-bs-parent="#accordionExample">
+                            <div class="accordion-body p-0">
+                                <div id="debugInfo" class="debug"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="control-group">
+                    <h5>多画面预览</h5>
+                    <button id="startMultiViewBtn" class="btn btn-primary">启动多画面</button>
+                    <button id="stopMultiViewBtn" class="btn btn-danger">停止多画面</button>
+                </div>
+                <div class="multi-view" id="multiView">
+                    <!-- 多画面容器 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.2.3/js/bootstrap.bundle.min.js"></script>
+    <!-- 优先使用本地hls.js，失败时尝试CDN -->
+    <script src="./hls.min.js" onerror="loadHlsFromCDN()"></script>
+    <script>
+        function loadHlsFromCDN() {
+            console.warn('本地HLS.js加载失败，尝试从CDN加载...');
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.2.4/dist/hls.min.js';
+            script.onload = function() {
+                console.log('HLS.js从CDN加载成功');
+                initializePlayer();
+            };
+            script.onerror = function() {
+                console.error('所有HLS.js加载尝试失败，请检查网络连接');
+                alert('无法加载HLS.js库，请检查网络连接或联系管理员');
+            };
+            document.head.appendChild(script);
+        }
+
+        // 检查Hls对象是否加载成功
+        if (typeof Hls !== 'undefined') {
+            document.addEventListener('DOMContentLoaded', initializePlayer);
+        }
+
+        // 全局变量
+        let currentChannel = 1;
+        let currentStreamType = 0;
+        let currentStatus = 'stopped';
+        let currentHlsUrl = null;
+        let hlsPlayer = null;
+        let multiViewActive = false;
+        let multiViewPlayers = {};
+        
+        // 初始化播放器
+        function initializePlayer() {
+            // DOM元素
+            const videoPlayer = document.getElementById('videoPlayer');
+            const initBtn = document.getElementById('initBtn');
+            const loginBtn = document.getElementById('loginBtn');
+            const startBtn = document.getElementById('startBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            const refreshBtn = document.getElementById('refreshBtn');
+            const streamStatus = document.getElementById('streamStatus');
+            const hlsUrlElement = document.getElementById('hlsUrl');
+            const debugInfo = document.getElementById('debugInfo');
+            const channelButtons = document.querySelectorAll('.channel-btn');
+            const loadingElement = document.getElementById('loading');
+            const videoStatusElement = document.getElementById('videoStatus');
+            const startMultiViewBtn = document.getElementById('startMultiViewBtn');
+            const stopMultiViewBtn = document.getElementById('stopMultiViewBtn');
+            
+            // 添加初始调试信息
+            addDebugMessage('播放器初始化完成');
+            
+            // 检查HLS.js是否支持
+            if (!Hls.isSupported()) {
+                addDebugMessage('警告: 您的浏览器不支持HLS.js，将使用原生HLS支持');
+            } else {
+                addDebugMessage('您的浏览器支持HLS.js');
+            }
+            
+            // 初始化SDK按钮
+            initBtn.addEventListener('click', initSDK);
+            
+            // 登录设备按钮
+            loginBtn.addEventListener('click', loginDevice);
+            
+            // 通道按钮点击事件
+            channelButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const channel = parseInt(button.dataset.channel);
+                    if (channel !== currentChannel) {
+                        currentChannel = channel;
+                        addDebugMessage(`切换到通道 ${channel}`);
+                        // 如果正在播放，则重新启动流
+                        if (currentStatus === 'playing') {
+                            stopStream().then(() => startStream());
+                        }
+                    }
+                });
+            });
+            
+            // 开始按钮点击事件
+            startBtn.addEventListener('click', startStream);
+            
+            // 停止按钮点击事件
+            stopBtn.addEventListener('click', stopStream);
+            
+            // 刷新按钮点击事件
+            refreshBtn.addEventListener('click', () => {
+                if (currentStatus === 'playing') {
+                    stopStream().then(() => startStream());
+                }
+            });
+            
+            // 多画面按钮事件
+            startMultiViewBtn.addEventListener('click', startMultiView);
+            stopMultiViewBtn.addEventListener('click', stopMultiView);
+            
+            // 初始状态
+            updateStatus('ready');
+            stopBtn.disabled = true;
+        }
+        
+        // 初始化SDK
+        async function initSDK() {
+            try {
+                updateStatus('initializing');
+                const response = await fetch('http://localhost:9999/sdk/init');
+                const data = await response.json();
+                if (data.success) {
+                    addDebugMessage('SDK初始化成功');
+                    updateStatus('initialized');
+                    loginBtn.disabled = false;
+                } else {
+                    throw new Error(data.message || 'SDK初始化失败');
+                }
+            } catch (error) {
+                addDebugMessage(`SDK初始化错误: ${error.message}`);
+                updateStatus('error');
+            }
+        }
+        
+        // 登录设备
+        async function loginDevice() {
+            try {
+                updateStatus('logging');
+                const response = await fetch('http://localhost:9999/sdk/login');
+                const data = await response.json();
+                if (data.success) {
+                    addDebugMessage('设备登录成功');
+                    updateStatus('logged');
+                    startBtn.disabled = false;
+                } else {
+                    throw new Error(data.message || '设备登录失败');
+                }
+            } catch (error) {
+                addDebugMessage(`设备登录错误: ${error.message}`);
+                updateStatus('error');
+            }
+        }
+        
+        // 开始流
+        async function startStream() {
+            if (currentStatus === 'playing') {
+                addDebugMessage('已经有流在播放中');
+                return;
+            }
+            
+            // 更新状态
+            updateStatus('connecting');
+            
+            // 显示加载动画
+            document.getElementById('loading').style.display = 'block';
+            
+            // 获取是否IP通道
+            const isIPChannel = true; // 修改为true，因为这是一个纯IP通道的NVR
+            
+            // 发送请求启动直接流
+            try {
+                // 计算实际通道号：IP通道从33开始
+                const actualChannel = isIPChannel ? currentChannel + 32 : currentChannel;
+                
+                const response = await fetch(`http://localhost:9999/sdk/startDirectStream?channel=${actualChannel}&streamType=${currentStreamType}&isIPChannel=${isIPChannel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    addDebugMessage(`流启动成功: ${JSON.stringify(data)}`);
+                    
+                    // 保存HLS URL
+                    currentHlsUrl = data.hlsUrl;
+                    document.getElementById('hlsUrl').textContent = currentHlsUrl;
+                    
+                    // 初始化播放器
+                    setTimeout(() => {
+                        initPlayer(currentHlsUrl);
+                    }, 1000); // 稍微延迟，等待HLS流准备好
+                    
+                    // 更新UI
+                    document.getElementById('startBtn').disabled = true;
+                    document.getElementById('stopBtn').disabled = false;
+                } else {
+                    throw new Error(data.message || '流启动失败');
+                }
+            } catch (error) {
+                updateStatus('error');
+                addDebugMessage(`流启动错误: ${error.message}`);
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+        
+        // 停止流
+        async function stopStream() {
+            if (currentStatus !== 'playing') {
+                return;
+            }
+            
+            try {
+                // 计算实际通道号：IP通道从33开始
+                const actualChannel = isIPChannel ? currentChannel + 32 : currentChannel;
+                
+                const response = await fetch(`http://localhost:9999/sdk/stopDirectStream?channel=${actualChannel}&isIPChannel=true`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    addDebugMessage('流停止成功');
+                    destroyPlayer();
+                    updateStatus('stopped');
+                    
+                    // 更新UI
+                    document.getElementById('startBtn').disabled = false;
+                    document.getElementById('stopBtn').disabled = true;
+                    document.getElementById('hlsUrl').textContent = '未获取';
+                } else {
+                    throw new Error(data.message || '流停止失败');
+                }
+            } catch (error) {
+                addDebugMessage(`流停止错误: ${error.message}`);
+                updateStatus('error');
+            }
+        }
+
+        // 初始化HLS播放器
+        function initPlayer(hlsUrl) {
+            // 销毁可能存在的播放器
+            destroyPlayer();
+            
+            addDebugMessage(`初始化播放器，HLS URL: ${hlsUrl}`);
+            
+            const videoPlayer = document.getElementById('videoPlayer');
+            const loadingElement = document.getElementById('loading');
+            const videoStatusElement = document.getElementById('videoStatus');
+            
+            // 检查HLS.js是否支持
+            if (Hls.isSupported()) {
+                hlsPlayer = new Hls({
+                    debug: false,
+                    fragLoadingMaxRetry: 10,
+                    manifestLoadingMaxRetry: 10,
+                    levelLoadingMaxRetry: 10
+                });
+                
+                hlsPlayer.loadSource(hlsUrl);
+                hlsPlayer.attachMedia(videoPlayer);
+                
+                hlsPlayer.on(Hls.Events.MANIFEST_PARSED, function() {
+                    addDebugMessage('HLS清单解析成功，开始播放');
+                    videoPlayer.play()
+                        .then(() => {
+                            updateStatus('playing');
+                            loadingElement.style.display = 'none';
+                            videoStatusElement.textContent = '正在播放';
+                        })
+                        .catch(e => {
+                            addDebugMessage(`播放失败: ${e.message}`);
+                            loadingElement.style.display = 'none';
+                            videoStatusElement.textContent = '播放失败';
+                        });
+                });
+                
+                hlsPlayer.on(Hls.Events.ERROR, function(event, data) {
+                    if (data.fatal) {
+                        switch(data.type) {
+                            case Hls.ErrorTypes.NETWORK_ERROR:
+                                addDebugMessage('致命网络错误，尝试恢复...');
+                                hlsPlayer.startLoad();
+                                break;
+                            case Hls.ErrorTypes.MEDIA_ERROR:
+                                addDebugMessage('致命媒体错误，尝试恢复...');
+                                hlsPlayer.recoverMediaError();
+                                break;
+                            default:
+                                addDebugMessage(`无法恢复的错误: ${data.type}`);
+                                destroyPlayer();
+                                break;
+                        }
+                    } else {
+                        addDebugMessage(`非致命错误: ${data.type}`);
+                    }
+                });
+            } else if (videoPlayer.canPlayType('application/vnd.apple.mpegurl')) {
+                // 对于Safari等原生支持HLS的浏览器
+                addDebugMessage('使用浏览器原生HLS支持');
+                videoPlayer.src = hlsUrl;
+                videoPlayer.addEventListener('loadedmetadata', function() {
+                    videoPlayer.play()
+                        .then(() => {
+                            updateStatus('playing');
+                            loadingElement.style.display = 'none';
+                            videoStatusElement.textContent = '正在播放';
+                        })
+                        .catch(e => {
+                            addDebugMessage(`播放失败: ${e.message}`);
+                            loadingElement.style.display = 'none';
+                            videoStatusElement.textContent = '播放失败';
+                        });
+                });
+                
+                videoPlayer.addEventListener('error', function() {
+                    addDebugMessage(`视频播放错误: ${videoPlayer.error.message}`);
+                    loadingElement.style.display = 'none';
+                    videoStatusElement.textContent = '播放错误';
+                });
+            } else {
+                addDebugMessage('错误: 您的浏览器既不支持HLS.js，也不支持原生HLS播放');
+                loadingElement.style.display = 'none';
+                videoStatusElement.textContent = '浏览器不支持HLS';
+            }
+        }
+
+        // 销毁播放器
+        function destroyPlayer() {
+            const videoPlayer = document.getElementById('videoPlayer');
+            
+            if (hlsPlayer) {
+                hlsPlayer.destroy();
+                hlsPlayer = null;
+                addDebugMessage('HLS播放器已销毁');
+            }
+            
+            videoPlayer.src = '';
+            document.getElementById('videoStatus').textContent = '未播放';
+        }
+
+        // 更新状态
+        function updateStatus(status) {
+            currentStatus = status;
+            const streamStatus = document.getElementById('streamStatus');
+            
+            switch (status) {
+                case 'connecting':
+                    streamStatus.textContent = '视频流状态: 正在连接...';
+                    streamStatus.style.backgroundColor = '#fff3cd';
+                    break;
+                case 'playing':
+                    streamStatus.textContent = '视频流状态: 正在播放';
+                    streamStatus.style.backgroundColor = '#d4edda';
+                    break;
+                case 'stopped':
+                    streamStatus.textContent = '视频流状态: 已停止';
+                    streamStatus.style.backgroundColor = '#f8d7da';
+                    document.getElementById('hlsUrl').textContent = '未获取';
+                    break;
+                case 'error':
+                    streamStatus.textContent = '视频流状态: 发生错误';
+                    streamStatus.style.backgroundColor = '#f8d7da';
+                    break;
+                default:
+                    streamStatus.textContent = '视频流状态: ' + status;
+                    streamStatus.style.backgroundColor = '#e9ecef';
+            }
+        }
+
+        // 添加调试信息
+        function addDebugMessage(message) {
+            const debugInfo = document.getElementById('debugInfo');
+            const now = new Date().toLocaleTimeString();
+            debugInfo.innerHTML += `[${now}] ${message}\n`;
+            debugInfo.scrollTop = debugInfo.scrollHeight;
+        }
+        
+        // 启动多画面预览
+        function startMultiView() {
+            if (multiViewActive) {
+                addDebugMessage('多画面预览已经在运行中');
+                return;
+            }
+            
+            const multiViewContainer = document.getElementById('multiView');
+            multiViewContainer.innerHTML = '';
+            
+            // 创建4个视频元素
+            for (let i = 1; i <= 4; i++) {
+                const videoItem = document.createElement('div');
+                videoItem.className = 'video-item';
+                
+                const video = document.createElement('video');
+                video.id = `multiVideo-${i}`;
+                video.controls = true;
+                video.autoplay = true;
+                video.playsinline = true;
+                
+                const caption = document.createElement('div');
+                caption.className = 'caption';
+                caption.textContent = `通道 ${i}`;
+                
+                videoItem.appendChild(video);
+                videoItem.appendChild(caption);
+                multiViewContainer.appendChild(videoItem);
+                
+                // 启动该通道的预览
+                startMultiViewChannel(i, video);
+            }
+            
+            multiViewActive = true;
+            addDebugMessage('多画面预览已启动');
+        }
+        
+        // 启动单个多画面通道
+        function startMultiViewChannel(channel, videoElement) {
+            // 发送请求启动直接流
+            fetch(`http://localhost:9999/sdk/startDirectStream?channel=${channel}&streamType=1&isIPChannel=true`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const hlsUrl = data.hlsUrl;
+                    addDebugMessage(`通道 ${channel} 直接流启动成功: ${hlsUrl}`);
+                    
+                    // 初始化该通道的HLS播放器
+                    if (Hls.isSupported()) {
+                        const player = new Hls({
+                            debug: false,
+                            fragLoadingMaxRetry: 10,
+                            manifestLoadingMaxRetry: 10,
+                            levelLoadingMaxRetry: 10
+                        });
+                        
+                        player.loadSource(hlsUrl);
+                        player.attachMedia(videoElement);
+                        
+                        player.on(Hls.Events.MANIFEST_PARSED, function() {
+                            videoElement.play().catch(e => {
+                                addDebugMessage(`通道 ${channel} 播放失败: ${e.message}`);
+                            });
+                        });
+                        
+                        // 保存播放器实例
+                        multiViewPlayers[channel] = player;
+                    } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+                        videoElement.src = hlsUrl;
+                        videoElement.addEventListener('loadedmetadata', function() {
+                            videoElement.play().catch(e => {
+                                addDebugMessage(`通道 ${channel} 播放失败: ${e.message}`);
+                            });
+                        });
+                    }
+                } else {
+                    addDebugMessage(`通道 ${channel} 流启动失败: ${data.message}`);
+                }
+            })
+            .catch(error => {
+                addDebugMessage(`通道 ${channel} 请求错误: ${error.message}`);
+            });
+        }
+        
+        // 停止多画面预览
+        function stopMultiView() {
+            if (!multiViewActive) {
+                addDebugMessage('没有正在运行的多画面预览');
+                return;
+            }
+            
+            // 停止所有通道
+            for (let channel = 1; channel <= 4; channel++) {
+                // 销毁播放器
+                if (multiViewPlayers[channel]) {
+                    multiViewPlayers[channel].destroy();
+                    delete multiViewPlayers[channel];
+                }
+                
+                // 停止流
+                fetch(`http://localhost:9999/sdk/stopDirectStream?channel=${channel}&isIPChannel=true`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        addDebugMessage(`通道 ${channel} 流停止成功`);
+                    } else {
+                        addDebugMessage(`通道 ${channel} 流停止失败: ${data.message}`);
+                    }
+                })
+                .catch(error => {
+                    addDebugMessage(`通道 ${channel} 停止请求错误: ${error.message}`);
+                });
+            }
+            
+            // 清空容器
+            document.getElementById('multiView').innerHTML = '';
+            multiViewActive = false;
+            addDebugMessage('多画面预览已停止');
+        }
+    </script>
+</body>
+</html>

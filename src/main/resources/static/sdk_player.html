@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>海康SDK视频播放器</title>
+    <!-- 禁用favicon请求 -->
+    <link rel="icon" href="data:,">
+    <script src="hls.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .video-container {
+            margin: 20px 0;
+            text-align: center;
+        }
+        video {
+            max-width: 100%;
+            border: 1px solid #ddd;
+            background-color: #000;
+        }
+        .controls {
+            margin: 20px 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .control-group {
+            background-color: #f9f9f9;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+            flex: 1;
+            min-width: 300px;
+        }
+        .control-group h3 {
+            margin-top: 0;
+            color: #444;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 10px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        button.stop {
+            background-color: #f44336;
+        }
+        button.stop:hover {
+            background-color: #d32f2f;
+        }
+        select, input {
+            padding: 8px;
+            margin: 5px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 10px;
+            background-color: #e8f5e9;
+            border-radius: 4px;
+            border-left: 4px solid #4CAF50;
+        }
+        #recordFilesList {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-top: 10px;
+            background-color: #fff;
+        }
+        .record-file {
+            padding: 5px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+        .record-file:hover {
+            background-color: #f0f0f0;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>海康SDK视频播放器</h1>
+        
+        <div class="video-container">
+            <video id="video" controls autoplay muted width="800" height="450"></video>
+        </div>
+        
+        <div class="status" id="status">
+            状态: 未初始化
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <h3>SDK控制</h3>
+                <button onclick="initSDK()">初始化SDK</button>
+                <button onclick="loginDevice()">登录设备</button>
+                <button onclick="logoutDevice()">注销设备</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>实时预览</h3>
+                <div>
+                    <label>通道号:</label>
+                    <select id="channelSelect">
+                        <option value="1">IP通道1</option>
+                        <option value="2">IP通道2</option>
+                        <option value="3">IP通道3</option>
+                        <option value="4">IP通道4</option>
+                    </select>
+                    
+                    <label>
+                        <input type="checkbox" id="isIPChannel" checked> 使用IP通道
+                    </label>
+                    
+                    <label>码流类型:</label>
+                    <select id="streamTypeSelect">
+                        <option value="0">主码流</option>
+                        <option value="1">子码流</option>
+                    </select>
+                    
+                    <label>
+                        <input type="checkbox" id="useMulticast" checked> 使用多播
+                    </label>
+                </div>
+                <button onclick="startRealPlay()">开始预览</button>
+                <button onclick="stopRealPlay()" class="stop">停止预览</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>录像回放</h3>
+                <div>
+                    <label>开始时间:</label>
+                    <input type="datetime-local" id="startTime">
+                    
+                    <label>结束时间:</label>
+                    <input type="datetime-local" id="endTime">
+                </div>
+                <button onclick="findRecordFiles()">查找录像</button>
+                <button onclick="startPlayBackByTime()">按时间回放</button>
+                <button onclick="stopPlayBack()" class="stop">停止回放</button>
+                
+                <div id="recordFilesList" class="hidden"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 全局变量
+        let hls = null;
+        const video = document.getElementById('video');
+        const statusElem = document.getElementById('status');
+        
+        // 初始化日期时间选择器
+        function initDateTimePickers() {
+            const now = new Date();
+            const today = now.toISOString().slice(0, 10);
+            const startTime = today + 'T00:00';
+            const endTime = today + 'T23:59';
+            
+            document.getElementById('startTime').value = startTime;
+            document.getElementById('endTime').value = endTime;
+        }
+        
+        // 更新状态显示
+        function updateStatus(message, isError = false) {
+            statusElem.textContent = '状态: ' + message;
+            statusElem.style.backgroundColor = isError ? '#ffebee' : '#e8f5e9';
+            statusElem.style.borderLeftColor = isError ? '#f44336' : '#4CAF50';
+        }
+        
+        // 初始化SDK
+        async function initSDK() {
+            try {
+                updateStatus('正在初始化SDK...');
+                const response = await fetch('http://localhost:9999/sdk/init');
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('SDK初始化成功');
+                } else {
+                    updateStatus('SDK初始化失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('SDK初始化异常: ' + error, true);
+            }
+        }
+        
+        // 登录设备
+        async function loginDevice() {
+            try {
+                updateStatus('正在登录设备...');
+                const response = await fetch('http://localhost:9999/sdk/login');
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('登录设备成功，用户ID: ' + data.userId);
+                } else {
+                    updateStatus('登录设备失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('登录设备异常: ' + error, true);
+            }
+        }
+        
+        // 注销设备
+        async function logoutDevice() {
+            try {
+                updateStatus('正在注销设备...');
+                const response = await fetch('http://localhost:9999/sdk/logout');
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('注销设备成功');
+                } else {
+                    updateStatus('注销设备失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('注销设备异常: ' + error, true);
+            }
+        }
+        
+        // 开始实时预览
+        async function startRealPlay() {
+            try {
+                // 停止已有播放
+                stopHls();
+                
+                const channel = document.getElementById('channelSelect').value;
+                const streamType = document.getElementById('streamTypeSelect').value;
+                const useMulticast = document.getElementById('useMulticast').checked;
+                const isIPChannel = document.getElementById('isIPChannel').checked;
+                
+                updateStatus('正在开始实时预览...');
+                const response = await fetch(`http://localhost:9999/sdk/startRealPlay?channel=${channel}&streamType=${streamType}&useMulticast=${useMulticast}&isIPChannel=${isIPChannel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('实时预览已启动，预览句柄: ' + data.previewHandle);
+                    
+                    // 延迟2秒后开始播放HLS流，等待转码完成
+                    setTimeout(() => {
+                        startHls();
+                    }, 2000);
+                } else {
+                    updateStatus('开始实时预览失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('开始实时预览异常: ' + error, true);
+            }
+        }
+        
+        // 停止实时预览
+        async function stopRealPlay() {
+            try {
+                // 停止HLS播放
+                stopHls();
+                
+                const channel = document.getElementById('channelSelect').value;
+                
+                updateStatus('正在停止实时预览...');
+                const response = await fetch(`http://localhost:9999/sdk/stopRealPlay?channel=${channel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('实时预览已停止');
+                } else {
+                    updateStatus('停止实时预览失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('停止实时预览异常: ' + error, true);
+            }
+        }
+        
+        // 查找录像文件
+        async function findRecordFiles() {
+            try {
+                const channel = document.getElementById('channelSelect').value;
+                const startTime = document.getElementById('startTime').value.replace('T', ' ') + ':00';
+                const endTime = document.getElementById('endTime').value.replace('T', ' ') + ':00';
+                
+                updateStatus('正在查找录像文件...');
+                const response = await fetch(`http://localhost:9999/sdk/findRecordFiles?channel=${channel}&startTime=${startTime}&endTime=${endTime}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('查找录像文件成功，共找到 ' + data.count + ' 个文件');
+                    
+                    // 显示录像文件列表
+                    const filesListElem = document.getElementById('recordFilesList');
+                    filesListElem.classList.remove('hidden');
+                    filesListElem.innerHTML = '';
+                    
+                    if (data.count > 0) {
+                        for (const fileName in data.recordFiles) {
+                            const fileInfo = data.recordFiles[fileName];
+                            const fileElem = document.createElement('div');
+                            fileElem.className = 'record-file';
+                            fileElem.textContent = fileName;
+                            fileElem.onclick = () => startPlayBackByFile(fileName);
+                            filesListElem.appendChild(fileElem);
+                        }
+                    } else {
+                        filesListElem.innerHTML = '<div>未找到录像文件</div>';
+                    }
+                } else {
+                    updateStatus('查找录像文件失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('查找录像文件异常: ' + error, true);
+            }
+        }
+        
+        // 按文件回放
+        async function startPlayBackByFile(fileName) {
+            try {
+                // 停止已有播放
+                stopHls();
+                
+                const channel = document.getElementById('channelSelect').value;
+                const useMulticast = document.getElementById('useMulticast').checked;
+                
+                updateStatus('正在开始按文件回放...');
+                const response = await fetch(`http://localhost:9999/sdk/startPlayBackByFile?channel=${channel}&fileName=${fileName}&useMulticast=${useMulticast}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('按文件回放已启动，回放句柄: ' + data.playbackHandle);
+                    
+                    // 延迟2秒后开始播放HLS流，等待转码完成
+                    setTimeout(() => {
+                        startHls();
+                    }, 2000);
+                } else {
+                    updateStatus('开始按文件回放失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('开始按文件回放异常: ' + error, true);
+            }
+        }
+        
+        // 按时间回放
+        async function startPlayBackByTime() {
+            try {
+                // 停止已有播放
+                stopHls();
+                
+                const channel = document.getElementById('channelSelect').value;
+                const startTime = document.getElementById('startTime').value.replace('T', ' ') + ':00';
+                const endTime = document.getElementById('endTime').value.replace('T', ' ') + ':00';
+                const useMulticast = document.getElementById('useMulticast').checked;
+                
+                updateStatus('正在开始按时间回放...');
+                const response = await fetch(`http://localhost:9999/sdk/startPlayBackByTime?channel=${channel}&startTime=${startTime}&endTime=${endTime}&useMulticast=${useMulticast}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('按时间回放已启动，回放句柄: ' + data.playbackHandle);
+                    
+                    // 延迟2秒后开始播放HLS流，等待转码完成
+                    setTimeout(() => {
+                        startHls();
+                    }, 2000);
+                } else {
+                    updateStatus('开始按时间回放失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('开始按时间回放异常: ' + error, true);
+            }
+        }
+        
+        // 停止回放
+        async function stopPlayBack() {
+            try {
+                // 停止HLS播放
+                stopHls();
+                
+                const channel = document.getElementById('channelSelect').value;
+                
+                updateStatus('正在停止回放...');
+                const response = await fetch(`http://localhost:9999/sdk/stopPlayBack?channel=${channel}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('回放已停止');
+                } else {
+                    updateStatus('停止回放失败: ' + data.message, true);
+                }
+            } catch (error) {
+                updateStatus('停止回放异常: ' + error, true);
+            }
+        }
+        
+        // 开始HLS播放
+        function startHls() {
+            if (Hls.isSupported()) {
+                hls = new Hls({
+                    xhrSetup: (xhr, url) => {
+                        xhr.setRequestHeader('Cache-Control', 'no-cache');
+                        if (url.endsWith('.m3u8')) {
+                            const newUrl = url + '?t=' + Date.now();
+                            xhr.open('GET', newUrl, true);
+                        }
+                    },
+                    // 低延迟实时流配置
+                    liveDurationInfinity: true,      // 实时流无限时长
+                    lowLatencyMode: true,            // 低延迟模式
+                    maxLiveSyncPlaybackRate: 1.5,    // 允许加速播放以赶上直播
+                    liveSyncDuration: 1,             // 目标直播同步时间
+                    liveMaxLatencyDuration: 5,       // 最大接受延迟
+                    maxBufferLength: 5,              // 最大缓冲长度(秒)
+                    maxMaxBufferLength: 10,          // 最大允许的缓冲长度
+                    maxBufferSize: 10 * 1000 * 1000, // 最大缓冲大小(字节)
+                    manifestLoadingTimeOut: 10000,   // 清单加载超时
+                    manifestLoadingMaxRetry: 4,      // 清单加载最大重试次数
+                    fragLoadingTimeOut: 10000,       // 分片加载超时
+                    fragLoadingMaxRetry: 4,          // 分片加载最大重试次数
+                    startLevel: 0,                   // 从最低质量开始
+                    debug: false                     // 关闭调试
+                });
+                
+                const hlsUrl = 'http://localhost:9999/hls/stream.m3u8';
+                hls.loadSource(hlsUrl);
+                hls.attachMedia(video);
+                hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                    video.play().catch(error => {
+                        // 处理浏览器自动播放策略限制
+                        console.warn('自动播放失败，可能需要用户交互:', error);
+                        updateStatus('请点击视频区域开始播放');
+                    });
+                    updateStatus('HLS流开始播放');
+                });
+                
+                // 额外的事件监听，以提高流畅度
+                hls.on(Hls.Events.FRAG_LOADED, () => {
+                    if (video.paused && !video.seeking) {
+                        video.play().catch(() => {}); // 尝试恢复播放
+                    }
+                });
+                
+                // 错误处理
+                hls.on(Hls.Events.ERROR, (event, data) => {
+                    if (data.fatal) {
+                        switch (data.type) {
+                            case Hls.ErrorTypes.NETWORK_ERROR:
+                                updateStatus('HLS网络错误，尝试恢复...', true);
+                                hls.startLoad();
+                                break;
+                            case Hls.ErrorTypes.MEDIA_ERROR:
+                                updateStatus('HLS媒体错误，尝试恢复...', true);
+                                hls.recoverMediaError();
+                                break;
+                            default:
+                                updateStatus('HLS致命错误: ' + data.type, true);
+                                stopHls();
+                                break;
+                        }
+                    }
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                // 对于iOS设备
+                video.src = 'http://localhost:9999/hls/stream.m3u8';
+                video.addEventListener('loadedmetadata', () => {
+                    video.play().catch(e => {
+                        updateStatus('请点击视频区域开始播放');
+                    });
+                    updateStatus('HLS流开始播放');
+                });
+            } else {
+                updateStatus('您的浏览器不支持HLS播放', true);
+            }
+        }
+        
+        // 停止HLS播放
+        function stopHls() {
+            if (hls) {
+                hls.destroy();
+                hls = null;
+            }
+            video.src = '';
+        }
+        
+        // 页面加载完成后初始化
+        window.onload = function() {
+            initDateTimePickers();
+            updateStatus('页面已加载，请初始化SDK');
+        };
+    </script>
+</body>
+</html> 
